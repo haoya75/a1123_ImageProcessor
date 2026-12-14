@@ -1,6 +1,6 @@
 #include <windows.h>
 
-IDI_ICON1	ICON	"C:\\Qt\\Ex\\A1123\\AH50p_a1123\\app.ico"
+IDI_ICON1	ICON	"C:\\Github_Files\\a1123_ImageProcessor\\ImageProcessor_test\\app.ico"
 
 VS_VERSION_INFO VERSIONINFO
 	FILEVERSION 0,0,0,0

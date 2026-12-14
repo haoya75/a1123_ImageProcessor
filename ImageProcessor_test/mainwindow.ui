@@ -140,7 +140,7 @@ QFrame#mainWorkspaceFrame[dragActive="true"] {
                  <string notr="true">background-color: #2b2b2b; color: #aaaaaa; font-size: 15px;</string>
                 </property>
                 <property name="text">
-                 <string>影像工作區（請透過 檔案 -&gt; 開啟 或直接拖曳圖片至此）</string>
+                 <string>影像工作區&#10;點一下加入背景</string>
                 </property>
                 <property name="alignment">
                  <set>Qt::AlignCenter</set>
@@ -702,11 +702,16 @@ QPushButton:checked {
                </widget>
               </item>
 
-              <!-- 底部僅保留「新增圖層」按鈕（移除改由各圖層列右側垃圾桶圖示觸發） -->
+              <!-- 圖層操作按鈕：「新增圖層」、「新增背景」 -->
               <item>
-               <widget class="QPushButton" name="addLayerButton">
-                <property name="styleSheet">
-                 <string notr="true">QPushButton {
+               <layout class="QHBoxLayout" name="layerActionButtonsLayout">
+                <property name="spacing">
+                 <number>6</number>
+                </property>
+                <item>
+                 <widget class="QPushButton" name="addLayerButton">
+                  <property name="styleSheet">
+                   <string notr="true">QPushButton {
     background-color: #3a3a3d;
     color: #ffffff;
     border: 1px solid #4e4e52;
@@ -724,11 +729,40 @@ QPushButton:disabled {
     color: #777777;
     border-color: #3a3a3c;
 }</string>
-                </property>
-                <property name="text">
-                 <string>新增圖層</string>
-                </property>
-               </widget>
+                  </property>
+                  <property name="text">
+                   <string>新增圖層</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="addBackgroundButton">
+                  <property name="styleSheet">
+                   <string notr="true">QPushButton {
+    background-color: #3a3a3d;
+    color: #ffffff;
+    border: 1px solid #4e4e52;
+    border-radius: 6px;
+    padding: 5px 8px;
+}
+QPushButton:hover {
+    background-color: #505054;
+}
+QPushButton:pressed {
+    background-color: #2c2c2e;
+}
+QPushButton:disabled {
+    background-color: #2e2e30;
+    color: #777777;
+    border-color: #3a3a3c;
+}</string>
+                  </property>
+                  <property name="text">
+                   <string>新增背景</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
               </item>
              </layout>
             </widget>
