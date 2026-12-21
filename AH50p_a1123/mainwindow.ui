@@ -140,7 +140,7 @@ QFrame#mainWorkspaceFrame[dragActive="true"] {
                  <string notr="true">background-color: #2b2b2b; color: #aaaaaa; font-size: 15px;</string>
                 </property>
                 <property name="text">
-                 <string>影像工作區（請透過 檔案 -&gt; 開啟 或直接拖曳圖片至此）</string>
+                 <string>影像工作區&#10;點一下加入背景</string>
                 </property>
                 <property name="alignment">
                  <set>Qt::AlignCenter</set>
@@ -481,6 +481,7 @@ QPushButton:pressed {
         </widget>
        </item>
 
+       <!-- 工具側欄標題 -->
        <item>
         <widget class="QLabel" name="sidebarTitleLabel">
          <property name="styleSheet">
@@ -491,31 +492,331 @@ QPushButton:pressed {
          </property>
         </widget>
        </item>
+
+       <!-- 模式切換雙按鈕列：左側「圖層」、右側「其他」 -->
        <item>
-        <widget class="QLabel" name="sidebarPlaceholderLabel">
-         <property name="styleSheet">
-          <string notr="true">color: #aaaaaa;</string>
+        <layout class="QHBoxLayout" name="sidebarModeLayout">
+         <property name="spacing">
+          <number>6</number>
          </property>
-         <property name="text">
-          <string>此處可放置影像調整參數或 AI 功能面板。</string>
-         </property>
-         <property name="wordWrap">
-          <bool>true</bool>
-         </property>
-        </widget>
+         <item>
+          <widget class="QPushButton" name="layerModeButton">
+           <property name="styleSheet">
+            <string notr="true">QPushButton {
+    background-color: #2d2d30;
+    color: #cccccc;
+    border: 1px solid #3c3c3c;
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-weight: bold;
+}
+QPushButton:hover {
+    background-color: #3e3e42;
+    color: #ffffff;
+}
+QPushButton:checked {
+    background-color: #4e4e54;
+    color: #ffffff;
+    border-color: #7a7a82;
+}</string>
+           </property>
+           <property name="text">
+            <string>圖層</string>
+           </property>
+           <property name="checkable">
+            <bool>true</bool>
+           </property>
+           <property name="checked">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="otherModeButton">
+           <property name="styleSheet">
+            <string notr="true">QPushButton {
+    background-color: #2d2d30;
+    color: #cccccc;
+    border: 1px solid #3c3c3c;
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-weight: bold;
+}
+QPushButton:hover {
+    background-color: #3e3e42;
+    color: #ffffff;
+}
+QPushButton:checked {
+    background-color: #4e4e54;
+    color: #ffffff;
+    border-color: #7a7a82;
+}</string>
+           </property>
+           <property name="text">
+            <string>其他</string>
+           </property>
+           <property name="checkable">
+            <bool>true</bool>
+           </property>
+           <property name="checked">
+            <bool>false</bool>
+           </property>
+          </widget>
+         </item>
+        </layout>
        </item>
+
+       <!-- 固定版面容器：依上方模式切換顯示不同功能面板 -->
        <item>
-        <spacer name="sidebarBottomSpacer">
-         <property name="orientation">
-          <enum>Qt::Vertical</enum>
+        <widget class="QFrame" name="sidebarContentFrame">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Preferred" vsizetype="Expanding">
+           <horstretch>0</horstretch>
+           <verstretch>1</verstretch>
+          </sizepolicy>
          </property>
-         <property name="sizeHint" stdset="0">
-          <size>
-           <width>20</width>
-           <height>40</height>
-          </size>
+         <property name="styleSheet">
+          <string notr="true">QFrame#sidebarContentFrame {
+    background-color: #1e1e1e;
+    border: 1px solid #3c3c3c;
+    border-radius: 8px;
+}</string>
          </property>
-        </spacer>
+         <property name="frameShape">
+          <enum>QFrame::NoFrame</enum>
+         </property>
+         <layout class="QVBoxLayout" name="sidebarContentLayout">
+          <property name="spacing">
+           <number>0</number>
+          </property>
+          <property name="leftMargin">
+           <number>8</number>
+          </property>
+          <property name="topMargin">
+           <number>8</number>
+          </property>
+          <property name="rightMargin">
+           <number>8</number>
+          </property>
+          <property name="bottomMargin">
+           <number>8</number>
+          </property>
+          <item>
+           <widget class="QStackedWidget" name="sidebarStackedWidget">
+            <property name="styleSheet">
+             <string notr="true">background: transparent;</string>
+            </property>
+            <property name="currentIndex">
+             <number>0</number>
+            </property>
+
+            <!-- Page 0：圖層模式 -->
+            <widget class="QWidget" name="layerModePage">
+             <layout class="QVBoxLayout" name="layerModeLayout">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+
+              <item>
+               <widget class="QLabel" name="existingLayersTitleLabel">
+                <property name="styleSheet">
+                 <string notr="true">font-size: 12px; font-weight: bold; color: #e0e0e0; background: transparent;</string>
+                </property>
+                <property name="text">
+                 <string>現有圖層</string>
+                </property>
+               </widget>
+              </item>
+
+              <!-- 滾動容器「現有圖層」：圖層由高到低由上至下排列 -->
+              <item>
+               <widget class="QScrollArea" name="layerScrollArea">
+                <property name="styleSheet">
+                 <string notr="true">QScrollArea#layerScrollArea {
+    background-color: #252526;
+    border: 1px solid #3c3c3c;
+    border-radius: 6px;
+}</string>
+                </property>
+                <property name="frameShape">
+                 <enum>QFrame::NoFrame</enum>
+                </property>
+                <property name="widgetResizable">
+                 <bool>true</bool>
+                </property>
+                <widget class="QWidget" name="layerScrollContents">
+                 <property name="geometry">
+                  <rect>
+                   <x>0</x>
+                   <y>0</y>
+                   <width>140</width>
+                   <height>220</height>
+                  </rect>
+                 </property>
+                 <property name="styleSheet">
+                  <string notr="true">background-color: #252526;</string>
+                 </property>
+                 <layout class="QVBoxLayout" name="layerListLayout">
+                  <property name="spacing">
+                   <number>4</number>
+                  </property>
+                  <property name="leftMargin">
+                   <number>6</number>
+                  </property>
+                  <property name="topMargin">
+                   <number>6</number>
+                  </property>
+                  <property name="rightMargin">
+                   <number>6</number>
+                  </property>
+                  <property name="bottomMargin">
+                   <number>6</number>
+                  </property>
+                  <item>
+                   <spacer name="layerListBottomSpacer">
+                    <property name="orientation">
+                     <enum>Qt::Vertical</enum>
+                    </property>
+                    <property name="sizeHint" stdset="0">
+                     <size>
+                      <width>20</width>
+                      <height>40</height>
+                     </size>
+                    </property>
+                   </spacer>
+                  </item>
+                 </layout>
+                </widget>
+               </widget>
+              </item>
+
+              <!-- 圖層操作按鈕：「新增圖層」、「新增背景」 -->
+              <item>
+               <layout class="QHBoxLayout" name="layerActionButtonsLayout">
+                <property name="spacing">
+                 <number>6</number>
+                </property>
+                <item>
+                 <widget class="QPushButton" name="addLayerButton">
+                  <property name="styleSheet">
+                   <string notr="true">QPushButton {
+    background-color: #3a3a3d;
+    color: #ffffff;
+    border: 1px solid #4e4e52;
+    border-radius: 6px;
+    padding: 5px 8px;
+}
+QPushButton:hover {
+    background-color: #505054;
+}
+QPushButton:pressed {
+    background-color: #2c2c2e;
+}
+QPushButton:disabled {
+    background-color: #2e2e30;
+    color: #777777;
+    border-color: #3a3a3c;
+}</string>
+                  </property>
+                  <property name="text">
+                   <string>新增圖層</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="addBackgroundButton">
+                  <property name="styleSheet">
+                   <string notr="true">QPushButton {
+    background-color: #3a3a3d;
+    color: #ffffff;
+    border: 1px solid #4e4e52;
+    border-radius: 6px;
+    padding: 5px 8px;
+}
+QPushButton:hover {
+    background-color: #505054;
+}
+QPushButton:pressed {
+    background-color: #2c2c2e;
+}
+QPushButton:disabled {
+    background-color: #2e2e30;
+    color: #777777;
+    border-color: #3a3a3c;
+}</string>
+                  </property>
+                  <property name="text">
+                   <string>新增背景</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+             </layout>
+            </widget>
+
+            <!-- Page 1：其他模式（預留擴充面板） -->
+            <widget class="QWidget" name="otherModePage">
+             <layout class="QVBoxLayout" name="otherModeLayout">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QLabel" name="sidebarPlaceholderLabel">
+                <property name="styleSheet">
+                 <string notr="true">color: #aaaaaa; background: transparent;</string>
+                </property>
+                <property name="text">
+                 <string>此處可放置影像調整參數或 AI 功能面板。</string>
+                </property>
+                <property name="wordWrap">
+                 <bool>true</bool>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <spacer name="otherModeBottomSpacer">
+                <property name="orientation">
+                 <enum>Qt::Vertical</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>20</width>
+                  <height>40</height>
+                 </size>
+                </property>
+               </spacer>
+              </item>
+             </layout>
+            </widget>
+           </widget>
+          </item>
+         </layout>
+        </widget>
        </item>
       </layout>
      </widget>

@@ -22,6 +22,7 @@
 #include <QtWidgets/QScrollArea>
 #include <QtWidgets/QSlider>
 #include <QtWidgets/QSpacerItem>
+#include <QtWidgets/QStackedWidget>
 #include <QtWidgets/QStatusBar>
 #include <QtWidgets/QToolBar>
 #include <QtWidgets/QVBoxLayout>
@@ -66,8 +67,26 @@ public:
     QVBoxLayout *rightSidebarLayout;
     QLabel *navigatorPreviewLabel;
     QLabel *sidebarTitleLabel;
+    QHBoxLayout *sidebarModeLayout;
+    QPushButton *layerModeButton;
+    QPushButton *otherModeButton;
+    QFrame *sidebarContentFrame;
+    QVBoxLayout *sidebarContentLayout;
+    QStackedWidget *sidebarStackedWidget;
+    QWidget *layerModePage;
+    QVBoxLayout *layerModeLayout;
+    QLabel *existingLayersTitleLabel;
+    QScrollArea *layerScrollArea;
+    QWidget *layerScrollContents;
+    QVBoxLayout *layerListLayout;
+    QSpacerItem *layerListBottomSpacer;
+    QHBoxLayout *layerActionButtonsLayout;
+    QPushButton *addLayerButton;
+    QPushButton *addBackgroundButton;
+    QWidget *otherModePage;
+    QVBoxLayout *otherModeLayout;
     QLabel *sidebarPlaceholderLabel;
-    QSpacerItem *sidebarBottomSpacer;
+    QSpacerItem *otherModeBottomSpacer;
     QMenuBar *menubar;
     QMenu *menuFile;
     QMenu *menuEdit;
@@ -133,8 +152,8 @@ public:
 "    border-radius: 12px;\n"
 "}\n"
 "QFrame#mainWorkspaceFrame[dragActive=\"true\"] {\n"
-"    background-color: #1c2a3a;\n"
-"    border: 2px solid #38bdf8;\n"
+"    background-color: #333336;\n"
+"    border: 2px solid #b8b8be;\n"
 "}"));
         mainWorkspaceFrame->setFrameShape(QFrame::NoFrame);
         mainWorkspaceLayout = new QVBoxLayout(mainWorkspaceFrame);
@@ -338,16 +357,193 @@ public:
 
         rightSidebarLayout->addWidget(sidebarTitleLabel);
 
-        sidebarPlaceholderLabel = new QLabel(rightSidebarWidget);
+        sidebarModeLayout = new QHBoxLayout();
+        sidebarModeLayout->setSpacing(6);
+        sidebarModeLayout->setObjectName("sidebarModeLayout");
+        layerModeButton = new QPushButton(rightSidebarWidget);
+        layerModeButton->setObjectName("layerModeButton");
+        layerModeButton->setStyleSheet(QString::fromUtf8("QPushButton {\n"
+"    background-color: #2d2d30;\n"
+"    color: #cccccc;\n"
+"    border: 1px solid #3c3c3c;\n"
+"    border-radius: 6px;\n"
+"    padding: 5px 8px;\n"
+"    font-weight: bold;\n"
+"}\n"
+"QPushButton:hover {\n"
+"    background-color: #3e3e42;\n"
+"    color: #ffffff;\n"
+"}\n"
+"QPushButton:checked {\n"
+"    background-color: #4e4e54;\n"
+"    color: #ffffff;\n"
+"    border-color: #7a7a82;\n"
+"}"));
+        layerModeButton->setCheckable(true);
+        layerModeButton->setChecked(true);
+
+        sidebarModeLayout->addWidget(layerModeButton);
+
+        otherModeButton = new QPushButton(rightSidebarWidget);
+        otherModeButton->setObjectName("otherModeButton");
+        otherModeButton->setStyleSheet(QString::fromUtf8("QPushButton {\n"
+"    background-color: #2d2d30;\n"
+"    color: #cccccc;\n"
+"    border: 1px solid #3c3c3c;\n"
+"    border-radius: 6px;\n"
+"    padding: 5px 8px;\n"
+"    font-weight: bold;\n"
+"}\n"
+"QPushButton:hover {\n"
+"    background-color: #3e3e42;\n"
+"    color: #ffffff;\n"
+"}\n"
+"QPushButton:checked {\n"
+"    background-color: #4e4e54;\n"
+"    color: #ffffff;\n"
+"    border-color: #7a7a82;\n"
+"}"));
+        otherModeButton->setCheckable(true);
+        otherModeButton->setChecked(false);
+
+        sidebarModeLayout->addWidget(otherModeButton);
+
+
+        rightSidebarLayout->addLayout(sidebarModeLayout);
+
+        sidebarContentFrame = new QFrame(rightSidebarWidget);
+        sidebarContentFrame->setObjectName("sidebarContentFrame");
+        QSizePolicy sizePolicy(QSizePolicy::Policy::Preferred, QSizePolicy::Policy::Expanding);
+        sizePolicy.setHorizontalStretch(0);
+        sizePolicy.setVerticalStretch(1);
+        sizePolicy.setHeightForWidth(sidebarContentFrame->sizePolicy().hasHeightForWidth());
+        sidebarContentFrame->setSizePolicy(sizePolicy);
+        sidebarContentFrame->setStyleSheet(QString::fromUtf8("QFrame#sidebarContentFrame {\n"
+"    background-color: #1e1e1e;\n"
+"    border: 1px solid #3c3c3c;\n"
+"    border-radius: 8px;\n"
+"}"));
+        sidebarContentFrame->setFrameShape(QFrame::NoFrame);
+        sidebarContentLayout = new QVBoxLayout(sidebarContentFrame);
+        sidebarContentLayout->setSpacing(0);
+        sidebarContentLayout->setObjectName("sidebarContentLayout");
+        sidebarContentLayout->setContentsMargins(8, 8, 8, 8);
+        sidebarStackedWidget = new QStackedWidget(sidebarContentFrame);
+        sidebarStackedWidget->setObjectName("sidebarStackedWidget");
+        sidebarStackedWidget->setStyleSheet(QString::fromUtf8("background: transparent;"));
+        layerModePage = new QWidget();
+        layerModePage->setObjectName("layerModePage");
+        layerModeLayout = new QVBoxLayout(layerModePage);
+        layerModeLayout->setSpacing(8);
+        layerModeLayout->setObjectName("layerModeLayout");
+        layerModeLayout->setContentsMargins(0, 0, 0, 0);
+        existingLayersTitleLabel = new QLabel(layerModePage);
+        existingLayersTitleLabel->setObjectName("existingLayersTitleLabel");
+        existingLayersTitleLabel->setStyleSheet(QString::fromUtf8("font-size: 12px; font-weight: bold; color: #e0e0e0; background: transparent;"));
+
+        layerModeLayout->addWidget(existingLayersTitleLabel);
+
+        layerScrollArea = new QScrollArea(layerModePage);
+        layerScrollArea->setObjectName("layerScrollArea");
+        layerScrollArea->setStyleSheet(QString::fromUtf8("QScrollArea#layerScrollArea {\n"
+"    background-color: #252526;\n"
+"    border: 1px solid #3c3c3c;\n"
+"    border-radius: 6px;\n"
+"}"));
+        layerScrollArea->setFrameShape(QFrame::NoFrame);
+        layerScrollArea->setWidgetResizable(true);
+        layerScrollContents = new QWidget();
+        layerScrollContents->setObjectName("layerScrollContents");
+        layerScrollContents->setGeometry(QRect(0, 0, 140, 220));
+        layerScrollContents->setStyleSheet(QString::fromUtf8("background-color: #252526;"));
+        layerListLayout = new QVBoxLayout(layerScrollContents);
+        layerListLayout->setSpacing(4);
+        layerListLayout->setObjectName("layerListLayout");
+        layerListLayout->setContentsMargins(6, 6, 6, 6);
+        layerListBottomSpacer = new QSpacerItem(20, 40, QSizePolicy::Policy::Minimum, QSizePolicy::Policy::Expanding);
+
+        layerListLayout->addItem(layerListBottomSpacer);
+
+        layerScrollArea->setWidget(layerScrollContents);
+
+        layerModeLayout->addWidget(layerScrollArea);
+
+        layerActionButtonsLayout = new QHBoxLayout();
+        layerActionButtonsLayout->setSpacing(6);
+        layerActionButtonsLayout->setObjectName("layerActionButtonsLayout");
+        addLayerButton = new QPushButton(layerModePage);
+        addLayerButton->setObjectName("addLayerButton");
+        addLayerButton->setStyleSheet(QString::fromUtf8("QPushButton {\n"
+"    background-color: #3a3a3d;\n"
+"    color: #ffffff;\n"
+"    border: 1px solid #4e4e52;\n"
+"    border-radius: 6px;\n"
+"    padding: 5px 8px;\n"
+"}\n"
+"QPushButton:hover {\n"
+"    background-color: #505054;\n"
+"}\n"
+"QPushButton:pressed {\n"
+"    background-color: #2c2c2e;\n"
+"}\n"
+"QPushButton:disabled {\n"
+"    background-color: #2e2e30;\n"
+"    color: #777777;\n"
+"    border-color: #3a3a3c;\n"
+"}"));
+
+        layerActionButtonsLayout->addWidget(addLayerButton);
+
+        addBackgroundButton = new QPushButton(layerModePage);
+        addBackgroundButton->setObjectName("addBackgroundButton");
+        addBackgroundButton->setStyleSheet(QString::fromUtf8("QPushButton {\n"
+"    background-color: #3a3a3d;\n"
+"    color: #ffffff;\n"
+"    border: 1px solid #4e4e52;\n"
+"    border-radius: 6px;\n"
+"    padding: 5px 8px;\n"
+"}\n"
+"QPushButton:hover {\n"
+"    background-color: #505054;\n"
+"}\n"
+"QPushButton:pressed {\n"
+"    background-color: #2c2c2e;\n"
+"}\n"
+"QPushButton:disabled {\n"
+"    background-color: #2e2e30;\n"
+"    color: #777777;\n"
+"    border-color: #3a3a3c;\n"
+"}"));
+
+        layerActionButtonsLayout->addWidget(addBackgroundButton);
+
+
+        layerModeLayout->addLayout(layerActionButtonsLayout);
+
+        sidebarStackedWidget->addWidget(layerModePage);
+        otherModePage = new QWidget();
+        otherModePage->setObjectName("otherModePage");
+        otherModeLayout = new QVBoxLayout(otherModePage);
+        otherModeLayout->setSpacing(8);
+        otherModeLayout->setObjectName("otherModeLayout");
+        otherModeLayout->setContentsMargins(0, 0, 0, 0);
+        sidebarPlaceholderLabel = new QLabel(otherModePage);
         sidebarPlaceholderLabel->setObjectName("sidebarPlaceholderLabel");
-        sidebarPlaceholderLabel->setStyleSheet(QString::fromUtf8("color: #aaaaaa;"));
+        sidebarPlaceholderLabel->setStyleSheet(QString::fromUtf8("color: #aaaaaa; background: transparent;"));
         sidebarPlaceholderLabel->setWordWrap(true);
 
-        rightSidebarLayout->addWidget(sidebarPlaceholderLabel);
+        otherModeLayout->addWidget(sidebarPlaceholderLabel);
 
-        sidebarBottomSpacer = new QSpacerItem(20, 40, QSizePolicy::Policy::Minimum, QSizePolicy::Policy::Expanding);
+        otherModeBottomSpacer = new QSpacerItem(20, 40, QSizePolicy::Policy::Minimum, QSizePolicy::Policy::Expanding);
 
-        rightSidebarLayout->addItem(sidebarBottomSpacer);
+        otherModeLayout->addItem(otherModeBottomSpacer);
+
+        sidebarStackedWidget->addWidget(otherModePage);
+
+        sidebarContentLayout->addWidget(sidebarStackedWidget);
+
+
+        rightSidebarLayout->addWidget(sidebarContentFrame);
 
 
         centralLayout->addWidget(rightSidebarWidget);
@@ -390,6 +586,9 @@ public:
 
         retranslateUi(MainWindow);
         QObject::connect(actionExit, &QAction::triggered, MainWindow, qOverload<>(&QMainWindow::close));
+
+        sidebarStackedWidget->setCurrentIndex(0);
+
 
         QMetaObject::connectSlotsByName(MainWindow);
     } // setupUi
@@ -457,7 +656,8 @@ public:
         actionSettings->setShortcut(QCoreApplication::translate("MainWindow", "Ctrl+,", nullptr));
 #endif // QT_CONFIG(shortcut)
         mainWorkspaceTitleLabel->setText(QCoreApplication::translate("MainWindow", "\344\270\273\350\246\201\345\267\245\344\275\234\345\215\200", nullptr));
-        imageLabel->setText(QCoreApplication::translate("MainWindow", "\345\275\261\345\203\217\345\267\245\344\275\234\345\215\200\357\274\210\350\253\213\351\200\217\351\201\216 \346\252\224\346\241\210 -> \351\226\213\345\225\237 \346\210\226\347\233\264\346\216\245\346\213\226\346\233\263\345\234\226\347\211\207\350\207\263\346\255\244\357\274\211", nullptr));
+        imageLabel->setText(QCoreApplication::translate("MainWindow", "\345\275\261\345\203\217\345\267\245\344\275\234\345\215\200\n"
+"\351\273\236\344\270\200\344\270\213\345\212\240\345\205\245\350\203\214\346\231\257", nullptr));
         zoomTitleLabel->setText(QCoreApplication::translate("MainWindow", "\347\270\256\346\224\276\357\274\232", nullptr));
 #if QT_CONFIG(tooltip)
         zoomSlider->setToolTip(QCoreApplication::translate("MainWindow", "\350\252\277\346\225\264\345\275\261\345\203\217\347\270\256\346\224\276\346\257\224\344\276\213 (10% - 400%)", nullptr));
@@ -473,6 +673,11 @@ public:
         sidebarToggleButton->setText(QCoreApplication::translate("MainWindow", "<", nullptr));
         navigatorPreviewLabel->setText(QCoreApplication::translate("MainWindow", "\345\260\232\347\204\241\345\275\261\345\203\217", nullptr));
         sidebarTitleLabel->setText(QCoreApplication::translate("MainWindow", "\345\267\245\345\205\267\345\201\264\346\254\204", nullptr));
+        layerModeButton->setText(QCoreApplication::translate("MainWindow", "\345\234\226\345\261\244", nullptr));
+        otherModeButton->setText(QCoreApplication::translate("MainWindow", "\345\205\266\344\273\226", nullptr));
+        existingLayersTitleLabel->setText(QCoreApplication::translate("MainWindow", "\347\217\276\346\234\211\345\234\226\345\261\244", nullptr));
+        addLayerButton->setText(QCoreApplication::translate("MainWindow", "\346\226\260\345\242\236\345\234\226\345\261\244", nullptr));
+        addBackgroundButton->setText(QCoreApplication::translate("MainWindow", "\346\226\260\345\242\236\350\203\214\346\231\257", nullptr));
         sidebarPlaceholderLabel->setText(QCoreApplication::translate("MainWindow", "\346\255\244\350\231\225\345\217\257\346\224\276\347\275\256\345\275\261\345\203\217\350\252\277\346\225\264\345\217\203\346\225\270\346\210\226 AI \345\212\237\350\203\275\351\235\242\346\235\277\343\200\202", nullptr));
         menuFile->setTitle(QCoreApplication::translate("MainWindow", "&File", nullptr));
         menuEdit->setTitle(QCoreApplication::translate("MainWindow", "&Edit", nullptr));
