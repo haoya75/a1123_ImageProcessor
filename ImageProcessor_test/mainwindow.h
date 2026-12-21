@@ -45,6 +45,7 @@ QT_END_NAMESPACE
 class RotateGuideOverlay;
 class ElementPivotWidget;
 class WorkspacePivotOverlay;
+class ElementCropOverlay;
 
 /**
  * @brief 單一圖層資料結構
@@ -55,7 +56,9 @@ struct LayerItem
 {
     QUuid id = QUuid::createUuid(); ///< 圖層唯一識別碼，供 UI 列表與操作對應
     QString name;                   ///< 圖層顯示名稱
-    QImage image;                   ///< 圖層影像內容（空白透明圖層可為 null，不影響畫布尺寸）
+    QImage image;                   ///< 圖層影像內容（裁減後結果；空白透明圖層可為 null）
+    QImage sourceImage;             ///< 圖層原始完整影像（非破壞性裁減用，可隨時還原被裁減範圍）
+    QRect cropRect;                 ///< 目前相對於 sourceImage 的裁減區域（無效時視為整張 sourceImage）
     bool visible = true;            ///< 圖層是否開啟檢視（false 時隱藏且不可選取編輯）
     double opacity = 1.0;           ///< 圖層不透明度（0.0 - 1.0）
     bool isBackground = false;      ///< 是否為背景圖層
@@ -146,7 +149,9 @@ private slots:
     void onElementOpacitySliderPressed();                  ///< 開始拖動元素透明度滑塊時暫存復原快照
     void onElementOpacityChanged(int value);               ///< 調整選取元素的不透明度 (0 - 100%)
     void onElementOpacitySliderReleased();                 ///< 放開元素透明度滑塊時提交復原快照
-    void onCropElementClicked();                           ///< 開啟選取元素的裁減視窗並套用裁減
+    void onCropElementClicked();                           ///< 進入工作區直觀互動裁減模式（非破壞性裁減）
+    void onConfirmCropClicked();                           ///< 確定並套用目前互動裁減範圍
+    void onCancelCropClicked();                            ///< 取消目前互動裁減模式
     void onAngleInputChanged(double relAngle);             ///< 依基準角度套用使用者輸入的旋轉角度
     void onUpdateBaseAngleClicked();                       ///< 將目前角度更新為新的 0 度基準角度
     void onToggleLayerVisibilityClicked(const QUuid &layerId); ///< 點擊眼睛圖示切換圖層檢視開關
@@ -181,6 +186,10 @@ private:
     void hideRotateAnglePopover();       ///< 關閉旋轉角度輸入彈出列
     void applyElementMoveWithSnap(const QPointF &rawOffset); ///< 移動元素並對齊背景特殊點顯示參考線
     void hideSnapGuideLines();           ///< 隱藏水平與垂直對齊參考線
+    void updateCursorCoordPosition();    ///< 將主要工作區左下角座標指示標籤固定於左下角
+    void enterCropMode();                ///< 啟動工作區元素裁減模式
+    void exitCropMode();                 ///< 結束工作區元素裁減模式並恢復選取邊框
+    void updateCropOverlayGeometry();    ///< 依目前縮放與視窗尺寸同步互動裁減覆蓋層與按鈕位置
     QIcon createGearIcon() const;        ///< 使用 QPainter 向量繪製備用齒輪圖示
     QIcon createDragHandleIcon() const;  ///< 使用 QPainter 繪製圖層列前端兩條水平線拖曳圖示
     QIcon createEyeOpenIcon() const;     ///< 使用 QPainter 繪製開啟檢視的眼睛圖示
@@ -231,6 +240,7 @@ private:
     Ui::MainWindow *ui;
     QToolButton *m_settingsButton = nullptr;    ///< 掛載在功能表列最右側的齒輪設定按鈕
     QLabel *m_dropOverlayLabel = nullptr;       ///< 拖曳圖片時覆蓋在影像工作區的半透明醒目提示層
+    QLabel *m_cursorCoordLabel = nullptr;       ///< 主要工作區左下角的鼠標座標指示標籤
     QButtonGroup *m_sidebarModeGroup = nullptr; ///< 管理側欄「圖層」與「其他」按鈕的互斥群組
     QScrollArea *m_toolsScrollArea = nullptr;   ///< 側欄「工具」頁面的滾動容器（包住「編輯元素」固定容器）
     QFrame *m_elementEditContainer = nullptr;   ///< 側欄「工具」滾動容器內的「編輯元素」固定容器
@@ -243,6 +253,7 @@ private:
     QWidget *m_elementHandlesBar = nullptr;     ///< 藍色邊框上方的臨時操作列（旋轉與移動圖示）
     QToolButton *m_rotateHandleButton = nullptr;///< 邊框上方環狀箭頭旋轉按鈕
     QToolButton *m_moveHandleButton = nullptr;  ///< 邊框上方十字箭頭移動按鈕
+    QToolButton *m_cropHandleButton = nullptr;  ///< 邊框上方裁減圖示按鈕
     QFrame *m_rotatePopover = nullptr;          ///< 旋轉按鈕上方的角度輸入與更新基準角度彈出框
     QDoubleSpinBox *m_angleInputSpin = nullptr; ///< 相對基準角度輸入框（自動全選供鍵盤輸入）
     QPushButton *m_updateBaseAngleButton = nullptr; ///< 「更新基準角度」按鈕
@@ -251,6 +262,11 @@ private:
     QLabel *m_rotateAngleBadge = nullptr;       ///< 按住旋轉按鈕拖曳時顯示目前角度的浮動徽章
     RotateGuideOverlay *m_rotateGuideOverlay = nullptr; ///< 旋轉至特殊角時顯示兩條對齊線並標示角度的覆蓋層
     WorkspacePivotOverlay *m_workspacePivotOverlay = nullptr; ///< 點擊旋轉鈕時於工作區顯示 9 個編輯軸心候選與紅點
+    ElementCropOverlay *m_cropOverlay = nullptr; ///< 互動式裁減覆蓋層（可拖曳 4 角與 4 邊）
+    QWidget *m_cropActionBar = nullptr;         ///< 裁減模式下的「確定／取消」浮動按鈕列
+    QPushButton *m_confirmCropButton = nullptr; ///< 裁減模式「確定」按鈕
+    QPushButton *m_cancelCropButton = nullptr;  ///< 裁減模式「取消」按鈕
+    bool m_isCroppingElement = false;           ///< 目前是否處於互動式裁減模式
     QFrame *m_elementInfoContainer = nullptr; ///< 右側側欄「編輯元素」內的「元素」固定容器
     QLabel *m_elementInfoTitleLabel = nullptr;///< 「元素」容器標題
     ElementPivotWidget *m_elementPivotWidget = nullptr; ///< 元素剪影與 9 個編輯軸心候選點預覽元件
@@ -280,6 +296,7 @@ private:
     mutable qint64 m_cachedBgKey = 0;                 ///< 快取背景可見範圍用的 cacheKey
     mutable QSize m_cachedBgSize;                     ///< 快取背景可見範圍用的背景尺寸
     mutable QRectF m_cachedBgContentRect;             ///< 背景實際非透明邊界快取
+    QPointF m_canvasOrigin = QPointF(0.0, 0.0);       ///< 合成畫布原點（有背景為 0,0；無背景動態對齊最左上元素）
 
     QStack<CanvasSnapshot> m_undoStack; ///< 復原（Undo）歷史快照堆疊
     QStack<CanvasSnapshot> m_redoStack; ///< 重做（Redo）歷史快照堆疊
