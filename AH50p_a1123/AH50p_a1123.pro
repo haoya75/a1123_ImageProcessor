@@ -8,12 +8,18 @@ CONFIG += c++17
 
 SOURCES += \
     backgrounddialog.cpp \
+    histogramdialog.cpp \
+    histogramwidget.cpp \
+    imageprocessor.cpp \
     main.cpp \
     mainwindow.cpp \
     settingsdialog.cpp
 
 HEADERS += \
     backgrounddialog.h \
+    histogramdialog.h \
+    histogramwidget.h \
+    imageprocessor.h \
     mainwindow.h \
     settingsdialog.h
 

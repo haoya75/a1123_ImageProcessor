@@ -11,8 +11,8 @@
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QFrame>
-#include <QHBoxLayout>
 #include <QGridLayout>
+#include <QHBoxLayout>
 #include <QImageReader>
 #include <QInputDialog>
 #include <QKeyEvent>
@@ -26,20 +26,24 @@
 #include <QPalette>
 #include <QPen>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QScrollBar>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStyle>
-#include <QTransform>
 #include <QTimer>
 #include <QToolButton>
+#include <QTransform>
 #include <QUrl>
+#include <QVariantAnimation>
 #include <QWheelEvent>
 #include <QtGlobal>
 #include <QtMath>
 #include <cmath>
 #include <functional>
+
+namespace {
 
 class RotateGuideOverlay : public QWidget
 {
@@ -83,8 +87,7 @@ protected:
         painter.setRenderHint(QPainter::Antialiasing, true);
 
         const double diag = std::hypot(static_cast<double>(width()), static_cast<double>(height())) + 20.0;
-        QPen linePen(QColor(255, 59, 48, 225), 1.5, Qt::DashLine);
-        painter.setPen(linePen);
+        painter.setPen(QPen(QColor(255, 59, 48, 225), 1.5, Qt::DashLine));
 
         for (int k = 0; k < 2; ++k) {
             const double rad = qDegreesToRadians(m_angleDeg + k * 90.0);
@@ -118,7 +121,6 @@ private:
     double m_angleDeg = 0.0;
     QString m_angleText;
 };
-
 
 class ElementPivotWidget : public QWidget
 {
@@ -190,7 +192,6 @@ protected:
             scaledSize.height());
 
         painter.drawImage(targetRect, m_silhouette);
-
         painter.setPen(QPen(QColor(110, 110, 118, 180), 1.0, Qt::DashLine));
         painter.setBrush(Qt::NoBrush);
         painter.drawRect(targetRect);
@@ -397,10 +398,7 @@ public:
         update();
     }
 
-    QRectF currentCropRect() const
-    {
-        return m_cropRect;
-    }
+    QRectF currentCropRect() const { return m_cropRect; }
 
     QRect cropBoundingScreenRect() const
     {
@@ -422,14 +420,12 @@ protected:
         painter.setRenderHint(QPainter::Antialiasing, true);
         painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
 
-        // 先繪製半透明的原始完整圖片（讓使用者能看到已裁減掉、可恢復的範圍）
         painter.save();
         painter.setOpacity(0.38);
         painter.setTransform(m_sourceToScreen, true);
         painter.drawImage(QPointF(0.0, 0.0), m_sourceImage);
         painter.restore();
 
-        // 在裁減框內部清楚繪製保留範圍
         const QPolygonF cropPoly = m_sourceToScreen.map(QPolygonF(m_cropRect));
         QPainterPath clipPath;
         clipPath.addPolygon(cropPoly);
@@ -441,7 +437,6 @@ protected:
         painter.drawImage(QPointF(0.0, 0.0), m_sourceImage);
         painter.restore();
 
-        // 裁減框外部壓暗遮罩
         QPainterPath outerPath;
         outerPath.addRect(QRectF(rect()));
         const QPainterPath dimPath = outerPath.subtracted(clipPath);
@@ -449,7 +444,6 @@ protected:
         painter.setBrush(QColor(0, 0, 0, 115));
         painter.drawPath(dimPath);
 
-        // 三等分參考線
         painter.setPen(QPen(QColor(255, 255, 255, 110), 1.0, Qt::DashLine));
         for (int i = 1; i <= 2; ++i) {
             const double fx = m_cropRect.left() + m_cropRect.width() * i / 3.0;
@@ -460,12 +454,10 @@ protected:
                              m_sourceToScreen.map(QPointF(m_cropRect.right(), fy)));
         }
 
-        // 裁減框邊線
         painter.setPen(QPen(QColor(47, 128, 237), 2.0));
         painter.setBrush(Qt::NoBrush);
         painter.drawPolygon(cropPoly);
 
-        // 4 個角點與 4 個邊中點把手
         const QPointF handles[8] = {
             m_sourceToScreen.map(m_cropRect.topLeft()),
             m_sourceToScreen.map(QPointF(m_cropRect.center().x(), m_cropRect.top())),
@@ -635,11 +627,7 @@ private:
         if (bestIdx != HandleNone) {
             return bestIdx;
         }
-        // 也支援直接按住 4 條邊線拖曳調整
-        const QPointF tl = handles[HandleTL];
-        const QPointF tr = handles[HandleTR];
-        const QPointF br = handles[HandleBR];
-        const QPointF bl = handles[HandleBL];
+
         auto distToSeg = [](const QPointF &p, const QPointF &a, const QPointF &b) -> double {
             const QPointF ab = b - a;
             const double len2 = ab.x() * ab.x() + ab.y() * ab.y();
@@ -647,16 +635,15 @@ private:
                 return QLineF(p, a).length();
             }
             const double t = qBound(0.0, ((p.x() - a.x()) * ab.x() + (p.y() - a.y()) * ab.y()) / len2, 1.0);
-            const QPointF proj = a + ab * t;
-            return QLineF(p, proj).length();
+            return QLineF(p, a + ab * t).length();
         };
         const double edgeDists[4] = {
-            distToSeg(screenPos, tl, tr),
-            distToSeg(screenPos, tr, br),
-            distToSeg(screenPos, br, bl),
-            distToSeg(screenPos, bl, tl)
+            distToSeg(screenPos, handles[HandleTL], handles[HandleTR]),
+            distToSeg(screenPos, handles[HandleTR], handles[HandleBR]),
+            distToSeg(screenPos, handles[HandleBR], handles[HandleBL]),
+            distToSeg(screenPos, handles[HandleBL], handles[HandleTL])
         };
-        const int edgeHandles[4] = { HandleT, HandleR, HandleB, HandleL };
+        const int edgeHandles[4] = {HandleT, HandleR, HandleB, HandleL};
         double bestEdge = 10.0;
         for (int i = 0; i < 4; ++i) {
             if (edgeDists[i] <= bestEdge) {
@@ -667,7 +654,7 @@ private:
         if (bestIdx != HandleNone) {
             return bestIdx;
         }
-        // 在裁減保留範圍內部按下時，可整塊拖曳移動裁減框
+
         const QPointF srcPt = m_screenToSource.map(screenPos);
         if (m_cropRect.contains(srcPt)) {
             return HandleMove;
@@ -686,16 +673,16 @@ private:
     std::function<void()> m_onCancel;
 };
 
+} // namespace
+
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
 
-    // 明確啟用視窗拖放接收，確保外部檔案拖入時會觸發 dragEnterEvent / dropEvent
     setAcceptDrops(true);
 
-    // 安裝事件過濾器，分別監聽工作區尺寸、滾輪縮放及右側導覽縮圖的滑鼠操作
     ui->imageScrollArea->installEventFilter(this);
     ui->imageScrollArea->viewport()->installEventFilter(this);
     ui->imageLabel->installEventFilter(this);
@@ -721,9 +708,23 @@ MainWindow::~MainWindow()
     delete ui;
 }
 
+CanvasSnapshot MainWindow::captureSnapshot() const
+{
+    CanvasSnapshot snapshot;
+    snapshot.layers = m_layers;
+    snapshot.activeLayerIndex = m_activeLayerIndex;
+    snapshot.hasBackground = m_hasBackground;
+    snapshot.backgroundVisible = m_backgroundVisible;
+    snapshot.backgroundName = m_backgroundName;
+    snapshot.isBackgroundCustomName = m_isBackgroundCustomName;
+    snapshot.backgroundSize = m_backgroundSize;
+    snapshot.backgroundImage = m_backgroundImage;
+    snapshot.backgroundColor = m_canvasBackgroundColor;
+    return snapshot;
+}
+
 void MainWindow::setupTooltipStyle()
 {
-    // 設定全域提示框顏色，避免深色主題下提示文字與背景顏色相近而無法辨識
     const QString tooltipQss = QStringLiteral(
         "QToolTip {"
         "    background-color: #2d2d30;"
@@ -731,14 +732,12 @@ void MainWindow::setupTooltipStyle()
         "    border: 1px solid #6c6c72;"
         "    border-radius: 4px;"
         "    padding: 4px 8px;"
-        "}"
-        );
+        "}");
     qApp->setStyleSheet(qApp->styleSheet() + QStringLiteral("\n") + tooltipQss);
 }
 
 void MainWindow::setupConnections()
 {
-    // 功能表與工具列 Action 連接
     connect(ui->actionOpen, &QAction::triggered, this, &MainWindow::onOpenImage);
     connect(ui->actionSave, &QAction::triggered, this, &MainWindow::onSaveImage);
     connect(ui->actionSaveAs, &QAction::triggered, this, &MainWindow::onSaveImageAs);
@@ -747,12 +746,10 @@ void MainWindow::setupConnections()
     connect(ui->actionRedo, &QAction::triggered, this, &MainWindow::onRedo);
     connect(ui->actionSettings, &QAction::triggered, this, &MainWindow::onOpenSettings);
 
-    // 縮放滑桿、重製縮放比按鈕、右側側欄開關按鈕連接
     connect(ui->zoomSlider, &QSlider::valueChanged, this, &MainWindow::onZoomSliderChanged);
     connect(ui->resetZoomButton, &QPushButton::clicked, this, &MainWindow::onResetZoom);
     connect(ui->sidebarToggleButton, &QPushButton::clicked, this, &MainWindow::onToggleSidebar);
 
-    // 側欄模式切換與「新增圖層」按鈕連接
     connect(m_sidebarModeGroup, &QButtonGroup::idClicked, this, &MainWindow::onSidebarModeChanged);
     connect(ui->addLayerButton, &QPushButton::clicked, this, &MainWindow::onAddLayerClicked);
     connect(ui->addBackgroundButton, &QPushButton::clicked, this, &MainWindow::onAddBackgroundClicked);
@@ -761,51 +758,30 @@ void MainWindow::setupConnections()
     connect(m_opacitySlider, &QSlider::sliderReleased, this, &MainWindow::onElementOpacitySliderReleased);
     connect(m_cropElementButton, &QToolButton::clicked, this, &MainWindow::onCropElementClicked);
 
-    // 主工作區捲軸位置變動時同步重繪右側預覽紅框
     connect(ui->imageScrollArea->horizontalScrollBar(), &QScrollBar::valueChanged, this, [this]() {
         scheduleNavigatorUpdate(!m_isDraggingNavigator);
     });
     connect(ui->imageScrollArea->verticalScrollBar(), &QScrollBar::valueChanged, this, [this]() {
         scheduleNavigatorUpdate(!m_isDraggingNavigator);
     });
-
-    // 圖片縮放或視窗變動導致捲軸範圍改變時，重新對齊紅框比例
     connect(ui->imageScrollArea->horizontalScrollBar(), &QScrollBar::rangeChanged, this, [this]() {
         scheduleNavigatorUpdate(true);
     });
     connect(ui->imageScrollArea->verticalScrollBar(), &QScrollBar::rangeChanged, this, [this]() {
         scheduleNavigatorUpdate(true);
     });
-
-    // 註：actionExit 已於 mainwindow.ui 的 <connections> 中直接連接至 MainWindow::close()
 }
 
 void MainWindow::setupFallbackIcons()
 {
-    if (ui->actionOpen->icon().isNull()) {
-        ui->actionOpen->setIcon(style()->standardIcon(QStyle::SP_DialogOpenButton));
-    }
-    if (ui->actionSave->icon().isNull()) {
-        ui->actionSave->setIcon(style()->standardIcon(QStyle::SP_DialogSaveButton));
-    }
-    if (ui->actionSaveAs->icon().isNull()) {
-        ui->actionSaveAs->setIcon(style()->standardIcon(QStyle::SP_DriveFDIcon));
-    }
-    if (ui->actionExit->icon().isNull()) {
-        ui->actionExit->setIcon(style()->standardIcon(QStyle::SP_DialogCloseButton));
-    }
-    if (ui->actionUndo->icon().isNull()) {
-        ui->actionUndo->setIcon(style()->standardIcon(QStyle::SP_ArrowBack));
-    }
-    if (ui->actionRedo->icon().isNull()) {
-        ui->actionRedo->setIcon(style()->standardIcon(QStyle::SP_ArrowForward));
-    }
-    if (ui->actionReset->icon().isNull()) {
-        ui->actionReset->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
-    }
-    if (ui->actionSettings->icon().isNull()) {
-        ui->actionSettings->setIcon(createGearIcon());
-    }
+    if (ui->actionOpen->icon().isNull()) ui->actionOpen->setIcon(style()->standardIcon(QStyle::SP_DialogOpenButton));
+    if (ui->actionSave->icon().isNull()) ui->actionSave->setIcon(style()->standardIcon(QStyle::SP_DialogSaveButton));
+    if (ui->actionSaveAs->icon().isNull()) ui->actionSaveAs->setIcon(style()->standardIcon(QStyle::SP_DriveFDIcon));
+    if (ui->actionExit->icon().isNull()) ui->actionExit->setIcon(style()->standardIcon(QStyle::SP_DialogCloseButton));
+    if (ui->actionUndo->icon().isNull()) ui->actionUndo->setIcon(style()->standardIcon(QStyle::SP_ArrowBack));
+    if (ui->actionRedo->icon().isNull()) ui->actionRedo->setIcon(style()->standardIcon(QStyle::SP_ArrowForward));
+    if (ui->actionReset->icon().isNull()) ui->actionReset->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
+    if (ui->actionSettings->icon().isNull()) ui->actionSettings->setIcon(createGearIcon());
 }
 
 QIcon MainWindow::createGearIcon() const
@@ -838,16 +814,12 @@ QIcon MainWindow::createDragHandleIcon() const
 
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing, true);
-
     QPen pen(QColor(170, 170, 178));
     pen.setWidthF(1.6);
     pen.setCapStyle(Qt::RoundCap);
     painter.setPen(pen);
-
-    // 兩條水平線拖曳識別符號
     painter.drawLine(QPointF(3.0, 5.5), QPointF(13.0, 5.5));
     painter.drawLine(QPointF(3.0, 10.5), QPointF(13.0, 10.5));
-
     return QIcon(pixmap);
 }
 
@@ -858,7 +830,6 @@ QIcon MainWindow::createEyeOpenIcon() const
 
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing, true);
-
     QPen pen(QColor(255, 255, 255));
     pen.setWidthF(1.7);
     pen.setCapStyle(Qt::RoundCap);
@@ -866,17 +837,14 @@ QIcon MainWindow::createEyeOpenIcon() const
     painter.setPen(pen);
     painter.setBrush(Qt::NoBrush);
 
-    // 張開的眼睛外框
     QPainterPath eyePath;
     eyePath.moveTo(2.5, 12.0);
     eyePath.quadTo(12.0, 4.5, 21.5, 12.0);
     eyePath.quadTo(12.0, 19.5, 2.5, 12.0);
     painter.drawPath(eyePath);
 
-    // 瞳孔
     painter.setBrush(QColor(255, 255, 255));
     painter.drawEllipse(QPointF(12.0, 12.0), 2.8, 2.8);
-
     return QIcon(pixmap);
 }
 
@@ -887,7 +855,6 @@ QIcon MainWindow::createEyeClosedIcon() const
 
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing, true);
-
     QPen pen(QColor(135, 135, 142));
     pen.setWidthF(1.7);
     pen.setCapStyle(Qt::RoundCap);
@@ -895,7 +862,6 @@ QIcon MainWindow::createEyeClosedIcon() const
     painter.setPen(pen);
     painter.setBrush(Qt::NoBrush);
 
-    // 閉合的眼瞼弧線與短睫毛
     QPainterPath lidPath;
     lidPath.moveTo(3.0, 11.0);
     lidPath.quadTo(12.0, 16.5, 21.0, 11.0);
@@ -904,7 +870,6 @@ QIcon MainWindow::createEyeClosedIcon() const
     painter.drawLine(QPointF(6.5, 13.8), QPointF(5.2, 16.2));
     painter.drawLine(QPointF(12.0, 14.6), QPointF(12.0, 17.4));
     painter.drawLine(QPointF(17.5, 13.8), QPointF(18.8, 16.2));
-
     return QIcon(pixmap);
 }
 
@@ -915,7 +880,6 @@ QIcon MainWindow::createPencilIcon() const
 
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing, true);
-
     QPen pen(QColor(255, 255, 255));
     pen.setWidthF(1.8);
     pen.setCapStyle(Qt::RoundCap);
@@ -923,7 +887,6 @@ QIcon MainWindow::createPencilIcon() const
     painter.setPen(pen);
     painter.setBrush(Qt::NoBrush);
 
-    // 繪製白色斜向畫筆外框與筆尖
     painter.save();
     painter.translate(12.0, 12.0);
     painter.rotate(-45.0);
@@ -933,7 +896,6 @@ QIcon MainWindow::createPencilIcon() const
     painter.drawPolygon(tip);
     painter.drawLine(QPointF(-2.4, -4.0), QPointF(2.4, -4.0));
     painter.restore();
-
     return QIcon(pixmap);
 }
 
@@ -944,7 +906,6 @@ QIcon MainWindow::createTrashIcon() const
 
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing, true);
-
     QPen pen(QColor(255, 69, 58));
     pen.setWidthF(1.8);
     pen.setCapStyle(Qt::RoundCap);
@@ -952,22 +913,15 @@ QIcon MainWindow::createTrashIcon() const
     painter.setPen(pen);
     painter.setBrush(Qt::NoBrush);
 
-    // 垃圾桶上蓋提把與橫桿
     painter.drawLine(QPointF(9.0, 4.5), QPointF(15.0, 4.5));
     painter.drawLine(QPointF(5.0, 7.0), QPointF(19.0, 7.0));
 
-    // 垃圾桶桶身
     QPolygonF body;
-    body << QPointF(6.5, 7.0)
-         << QPointF(17.5, 7.0)
-         << QPointF(16.2, 19.5)
-         << QPointF(7.8, 19.5);
+    body << QPointF(6.5, 7.0) << QPointF(17.5, 7.0) << QPointF(16.2, 19.5) << QPointF(7.8, 19.5);
     painter.drawPolygon(body);
 
-    // 桶身垂直紋路
     painter.drawLine(QPointF(10.2, 10.2), QPointF(10.5, 16.5));
     painter.drawLine(QPointF(13.8, 10.2), QPointF(13.5, 16.5));
-
     return QIcon(pixmap);
 }
 
@@ -978,7 +932,6 @@ QIcon MainWindow::createRotateIcon() const
 
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing, true);
-
     QPen pen(QColor(255, 255, 255));
     pen.setWidthF(1.9);
     pen.setCapStyle(Qt::RoundCap);
@@ -986,16 +939,13 @@ QIcon MainWindow::createRotateIcon() const
     painter.setPen(pen);
     painter.setBrush(Qt::NoBrush);
 
-    // 環狀圓弧箭頭（約 270 度）
-    const QRectF arcRect(4.5, 4.5, 15.0, 15.0);
-    painter.drawArc(arcRect, 45 * 16, 270 * 16);
+    painter.drawArc(QRectF(4.5, 4.5, 15.0, 15.0), 45 * 16, 270 * 16);
 
     QPolygonF arrow;
     arrow << QPointF(17.5, 6.8) << QPointF(20.2, 10.2) << QPointF(15.2, 10.4);
     painter.setBrush(QColor(255, 255, 255));
     painter.setPen(Qt::NoPen);
     painter.drawPolygon(arrow);
-
     return QIcon(pixmap);
 }
 
@@ -1006,18 +956,15 @@ QIcon MainWindow::createMoveIcon() const
 
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing, true);
-
     QPen pen(QColor(255, 255, 255));
     pen.setWidthF(1.8);
     pen.setCapStyle(Qt::RoundCap);
     pen.setJoinStyle(Qt::RoundJoin);
     painter.setPen(pen);
 
-    // 十字雙軸線
     painter.drawLine(QPointF(12.0, 3.5), QPointF(12.0, 20.5));
     painter.drawLine(QPointF(3.5, 12.0), QPointF(20.5, 12.0));
 
-    // 上下左右四端箭頭
     painter.drawLine(QPointF(12.0, 3.5), QPointF(9.5, 6.2));
     painter.drawLine(QPointF(12.0, 3.5), QPointF(14.5, 6.2));
     painter.drawLine(QPointF(12.0, 20.5), QPointF(9.5, 17.8));
@@ -1026,7 +973,6 @@ QIcon MainWindow::createMoveIcon() const
     painter.drawLine(QPointF(3.5, 12.0), QPointF(6.2, 14.5));
     painter.drawLine(QPointF(20.5, 12.0), QPointF(17.8, 9.5));
     painter.drawLine(QPointF(20.5, 12.0), QPointF(17.8, 14.5));
-
     return QIcon(pixmap);
 }
 
@@ -1037,8 +983,6 @@ QIcon MainWindow::createOpacityIcon() const
 
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing, true);
-
-    // 外圈與半填滿圓形表示透明度
     QPen pen(QColor(235, 235, 240));
     pen.setWidthF(1.7);
     painter.setPen(pen);
@@ -1052,7 +996,6 @@ QIcon MainWindow::createOpacityIcon() const
     painter.setPen(Qt::NoPen);
     painter.setBrush(QColor(235, 235, 240));
     painter.drawPath(half);
-
     return QIcon(pixmap);
 }
 
@@ -1063,19 +1006,16 @@ QIcon MainWindow::createCropIcon() const
 
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing, true);
-
     QPen pen(QColor(255, 255, 255));
     pen.setWidthF(1.8);
     pen.setCapStyle(Qt::RoundCap);
     pen.setJoinStyle(Qt::RoundJoin);
     painter.setPen(pen);
 
-    // 交錯裁減框線
     painter.drawLine(QPointF(7.0, 3.5), QPointF(7.0, 17.0));
     painter.drawLine(QPointF(7.0, 17.0), QPointF(20.5, 17.0));
     painter.drawLine(QPointF(3.5, 7.0), QPointF(17.0, 7.0));
     painter.drawLine(QPointF(17.0, 7.0), QPointF(17.0, 20.5));
-
     return QIcon(pixmap);
 }
 
@@ -1083,7 +1023,6 @@ void MainWindow::setupSettingsCornerButton()
 {
     addAction(ui->actionSettings);
 
-    // 以容器搭配右側 12px 邊距，讓設定齒輪往左移動並與視窗右緣保留空間
     auto *cornerContainer = new QWidget(ui->menubar);
     auto *cornerLayout = new QHBoxLayout(cornerContainer);
     cornerLayout->setContentsMargins(0, 0, 12, 0);
@@ -1102,7 +1041,6 @@ void MainWindow::setupSettingsCornerButton()
 
 void MainWindow::setupDropOverlay()
 {
-    // 建立覆蓋於 imageScrollArea 上的灰色系醒目遮罩
     m_dropOverlayLabel = new QLabel(ui->imageScrollArea);
     m_dropOverlayLabel->setAlignment(Qt::AlignCenter);
     m_dropOverlayLabel->setAttribute(Qt::WA_TransparentForMouseEvents, true);
@@ -1115,11 +1053,9 @@ void MainWindow::setupDropOverlay()
         "    font-size: 24px;"
         "    font-weight: bold;"
         "    letter-spacing: 2px;"
-        "}"
-        ));
+        "}"));
     m_dropOverlayLabel->hide();
 
-    // 在縮放控制列左側建立鼠標 X/Y 座標指示標籤
     m_cursorCoordLabel = new QLabel(QStringLiteral("X: --, Y: --"), ui->zoomBarWidget);
     m_cursorCoordLabel->setMinimumWidth(110);
     m_cursorCoordLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
@@ -1129,8 +1065,7 @@ void MainWindow::setupDropOverlay()
         "    color: #d4d4d8;"
         "    font-size: 12px;"
         "    padding: 0px 4px;"
-        "}"
-        ));
+        "}"));
     if (ui->zoomBarLayout) {
         ui->zoomBarLayout->insertWidget(0, m_cursorCoordLabel);
     }
@@ -1141,7 +1076,7 @@ void MainWindow::setupDropOverlay()
 
 void MainWindow::updateCursorCoordPosition()
 {
-    // 已改為內嵌於 ui->zoomBarLayout 左側，由版面自動對齊排版
+    // 內嵌於 ui->zoomBarLayout 左側，由版面自動對齊
 }
 
 void MainWindow::setupElementEditToolbar()
@@ -1150,7 +1085,6 @@ void MainWindow::setupElementEditToolbar()
         ui->sidebarPlaceholderLabel->hide();
     }
 
-    // 「編輯元素」固定容器（置於右側側欄「編輯元素」頁面，由上而下：元素容器、裁減按鈕、透明度）
     m_elementEditContainer = new QFrame(ui->otherModePage);
     m_elementEditContainer->setObjectName(QStringLiteral("elementEditContainer"));
     m_elementEditContainer->setStyleSheet(QStringLiteral(
@@ -1162,8 +1096,7 @@ void MainWindow::setupElementEditToolbar()
         "QLabel { color: #e0e0e0; background: transparent; border: none; }"
         "QToolButton { background-color: #3a3a3d; color: #ffffff; border: 1px solid #4e4e52; border-radius: 5px; padding: 4px 8px; }"
         "QToolButton:hover { background-color: #505054; }"
-        "QToolButton:disabled { background-color: #2e2e30; color: #777777; border-color: #3a3a3c; }"
-        ));
+        "QToolButton:disabled { background-color: #2e2e30; color: #777777; border-color: #3a3a3c; }"));
 
     auto *editLayout = new QVBoxLayout(m_elementEditContainer);
     editLayout->setContentsMargins(7, 7, 7, 7);
@@ -1173,7 +1106,6 @@ void MainWindow::setupElementEditToolbar()
     m_elementEditTitleLabel->setStyleSheet(QStringLiteral("font-weight: bold; color: #ffffff; font-size: 12px;"));
     editLayout->addWidget(m_elementEditTitleLabel);
 
-    // 1. 「元素」固定容器（置於「編輯元素」固定容器內最上方）
     m_elementInfoContainer = new QFrame(m_elementEditContainer);
     m_elementInfoContainer->setObjectName(QStringLiteral("elementInfoContainer"));
     m_elementInfoContainer->setStyleSheet(QStringLiteral(
@@ -1182,8 +1114,7 @@ void MainWindow::setupElementEditToolbar()
         "    border: 1px solid #38383c;"
         "    border-radius: 5px;"
         "}"
-        "QLabel { color: #d4d4d4; background: transparent; border: none; font-size: 11px; }"
-        ));
+        "QLabel { color: #d4d4d4; background: transparent; border: none; font-size: 11px; }"));
 
     auto *infoLayout = new QVBoxLayout(m_elementInfoContainer);
     infoLayout->setContentsMargins(6, 6, 6, 6);
@@ -1200,20 +1131,17 @@ void MainWindow::setupElementEditToolbar()
     infoLayout->addWidget(m_elementPivotWidget);
 
     m_pivotCoordLabel = new QLabel(QStringLiteral("軸心座標: --"), m_elementInfoContainer);
-    infoLayout->addWidget(m_pivotCoordLabel);
-
     m_relativeBgCenterLabel = new QLabel(QStringLiteral("相對背景中心位置: --"), m_elementInfoContainer);
     m_relativeBgCenterLabel->setWordWrap(true);
-    infoLayout->addWidget(m_relativeBgCenterLabel);
-
     m_elementAngleLabel = new QLabel(QStringLiteral("角度: --"), m_elementInfoContainer);
     m_elementSizeLabel = new QLabel(QStringLiteral("大小: --"), m_elementInfoContainer);
+
+    infoLayout->addWidget(m_pivotCoordLabel);
+    infoLayout->addWidget(m_relativeBgCenterLabel);
     infoLayout->addWidget(m_elementAngleLabel);
     infoLayout->addWidget(m_elementSizeLabel);
-
     editLayout->addWidget(m_elementInfoContainer);
 
-    // 2. 裁減按鈕（位於「元素」容器下方、透明度上方）
     m_cropElementButton = new QToolButton(m_elementEditContainer);
     m_cropElementButton->setIcon(createCropIcon());
     m_cropElementButton->setIconSize(QSize(15, 15));
@@ -1222,9 +1150,7 @@ void MainWindow::setupElementEditToolbar()
     m_cropElementButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     editLayout->addWidget(m_cropElementButton);
 
-    // 3. 透明度滑塊列（位於最下方）
     auto *toolsRow = new QHBoxLayout();
-    toolsRow->setDirection(QBoxLayout::LeftToRight);
     toolsRow->setContentsMargins(0, 0, 0, 0);
     toolsRow->setSpacing(6);
 
@@ -1255,8 +1181,7 @@ void MainWindow::setupElementEditToolbar()
         "QScrollArea > QWidget > QWidget { background: transparent; }"
         "QScrollBar:vertical { background: #1e1e1e; width: 6px; margin: 0px; }"
         "QScrollBar::handle:vertical { background: #4e4e52; border-radius: 3px; min-height: 20px; }"
-        "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
-        ));
+        "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"));
 
     auto *scrollContent = new QWidget(m_toolsScrollArea);
     auto *scrollLayout = new QVBoxLayout(scrollContent);
@@ -1279,30 +1204,14 @@ void MainWindow::setupSelectionOverlay()
     m_selectionBoxFrame = new QFrame(ui->imageLabel);
     m_selectionBoxFrame->setAttribute(Qt::WA_TransparentForMouseEvents, true);
     m_selectionBoxFrame->setStyleSheet(QStringLiteral(
-        "QFrame {"
-        "    background-color: transparent;"
-        "    border: 2px solid #2f80ed;"
-        "}"
-        ));
+        "QFrame { background-color: transparent; border: 2px solid #2f80ed; }"));
     m_selectionBoxFrame->hide();
 
     m_elementHandlesBar = new QWidget(ui->imageLabel);
     m_elementHandlesBar->setStyleSheet(QStringLiteral(
-        "QWidget {"
-        "    background-color: rgba(37, 37, 40, 235);"
-        "    border: 1px solid #2f80ed;"
-        "    border-radius: 6px;"
-        "}"
-        "QToolButton {"
-        "    background-color: transparent;"
-        "    border: none;"
-        "    border-radius: 4px;"
-        "    padding: 2px;"
-        "}"
-        "QToolButton:hover {"
-        "    background-color: rgba(47, 128, 237, 80);"
-        "}"
-        ));
+        "QWidget { background-color: rgba(37, 37, 40, 235); border: 1px solid #2f80ed; border-radius: 6px; }"
+        "QToolButton { background-color: transparent; border: none; border-radius: 4px; padding: 2px; }"
+        "QToolButton:hover { background-color: rgba(47, 128, 237, 80); }"));
 
     auto *barLayout = new QHBoxLayout(m_elementHandlesBar);
     barLayout->setContentsMargins(4, 3, 4, 3);
@@ -1335,7 +1244,6 @@ void MainWindow::setupSelectionOverlay()
     m_elementHandlesBar->adjustSize();
     m_elementHandlesBar->hide();
 
-    // 水平與垂直對齊特殊點參考線（紅色）
     m_hSnapGuideLine = new QFrame(ui->imageLabel);
     m_hSnapGuideLine->setAttribute(Qt::WA_TransparentForMouseEvents, true);
     m_hSnapGuideLine->setFixedHeight(1);
@@ -1348,39 +1256,24 @@ void MainWindow::setupSelectionOverlay()
     m_vSnapGuideLine->setStyleSheet(QStringLiteral("background-color: #ff3b30; border: none;"));
     m_vSnapGuideLine->hide();
 
-    // 旋轉特殊角雙對齊線覆蓋層與即時旋轉角度浮動徽章
     m_rotateGuideOverlay = new RotateGuideOverlay(ui->imageLabel);
-
     m_workspacePivotOverlay = new WorkspacePivotOverlay(ui->imageLabel);
 
     m_rotateAngleBadge = new QLabel(ui->imageLabel);
     m_rotateAngleBadge->setAttribute(Qt::WA_TransparentForMouseEvents, true);
     m_rotateAngleBadge->setAlignment(Qt::AlignCenter);
     m_rotateAngleBadge->setStyleSheet(QStringLiteral(
-        "QLabel {"
-        "    background-color: rgba(30, 30, 34, 240);"
-        "    color: #ffffff;"
-        "    border: 1px solid #2f80ed;"
-        "    border-radius: 5px;"
-        "    padding: 2px 7px;"
-        "    font-size: 11px;"
-        "    font-weight: bold;"
-        "}"
-        ));
+        "QLabel { background-color: rgba(30, 30, 34, 240); color: #ffffff;"
+        " border: 1px solid #2f80ed; border-radius: 5px; padding: 2px 7px;"
+        " font-size: 11px; font-weight: bold; }"));
     m_rotateAngleBadge->hide();
 
-    // 點擊旋轉按鈕時於其上方顯示的目前角度輸入與「更新基準角度」彈出列
     m_rotatePopover = new QFrame(ui->imageLabel);
     m_rotatePopover->setStyleSheet(QStringLiteral(
-        "QFrame {"
-        "    background-color: rgba(37, 37, 40, 242);"
-        "    border: 1px solid #2f80ed;"
-        "    border-radius: 6px;"
-        "}"
+        "QFrame { background-color: rgba(37, 37, 40, 242); border: 1px solid #2f80ed; border-radius: 6px; }"
         "QDoubleSpinBox { background-color: #1e1e1e; color: #ffffff; border: 1px solid #4e4e52; border-radius: 4px; padding: 2px 4px; }"
         "QPushButton { background-color: #3a3a3d; color: #ffffff; border: 1px solid #4e4e52; border-radius: 4px; padding: 3px 8px; font-size: 11px; }"
-        "QPushButton:hover { background-color: #505054; }"
-        ));
+        "QPushButton:hover { background-color: #505054; }"));
 
     auto *popLayout = new QHBoxLayout(m_rotatePopover);
     popLayout->setContentsMargins(6, 4, 6, 4);
@@ -1406,35 +1299,18 @@ void MainWindow::setupSelectionOverlay()
     connect(m_updateBaseAngleButton, &QPushButton::clicked,
             this, &MainWindow::onUpdateBaseAngleClicked);
 
-    // 互動式裁減覆蓋層與「確定／取消」浮動按鈕列
     m_cropOverlay = new ElementCropOverlay(ui->imageLabel);
-    m_cropOverlay->setRectChangedCallback([this](const QRectF &) {
-        updateCropOverlayGeometry();
-    });
-    m_cropOverlay->setCancelCallback([this]() {
-        onCancelCropClicked();
-    });
+    m_cropOverlay->setRectChangedCallback([this](const QRectF &) { updateCropOverlayGeometry(); });
+    m_cropOverlay->setCancelCallback([this]() { onCancelCropClicked(); });
 
     m_cropActionBar = new QWidget(ui->imageLabel);
     m_cropActionBar->setStyleSheet(QStringLiteral(
-        "QWidget {"
-        "    background-color: rgba(37, 37, 40, 240);"
-        "    border: 1px solid #2f80ed;"
-        "    border-radius: 6px;"
-        "}"
-        "QPushButton {"
-        "    background-color: #3a3a3d;"
-        "    color: #ffffff;"
-        "    border: 1px solid #4e4e52;"
-        "    border-radius: 4px;"
-        "    padding: 4px 12px;"
-        "    font-size: 12px;"
-        "    font-weight: bold;"
-        "}"
+        "QWidget { background-color: rgba(37, 37, 40, 240); border: 1px solid #2f80ed; border-radius: 6px; }"
+        "QPushButton { background-color: #3a3a3d; color: #ffffff; border: 1px solid #4e4e52; border-radius: 4px; padding: 4px 12px; font-size: 12px; font-weight: bold; }"
         "QPushButton:hover { background-color: #505054; }"
         "QPushButton#confirmCropBtn { background-color: #2f80ed; border-color: #2f80ed; }"
-        "QPushButton#confirmCropBtn:hover { background-color: #3d8ef7; }"
-        ));
+        "QPushButton#confirmCropBtn:hover { background-color: #3d8ef7; }"));
+
     auto *cropBarLayout = new QHBoxLayout(m_cropActionBar);
     cropBarLayout->setContentsMargins(6, 4, 6, 4);
     cropBarLayout->setSpacing(6);
@@ -1448,10 +1324,8 @@ void MainWindow::setupSelectionOverlay()
     m_cropActionBar->adjustSize();
     m_cropActionBar->hide();
 
-    connect(m_confirmCropButton, &QPushButton::clicked,
-            this, &MainWindow::onConfirmCropClicked);
-    connect(m_cancelCropButton, &QPushButton::clicked,
-            this, &MainWindow::onCancelCropClicked);
+    connect(m_confirmCropButton, &QPushButton::clicked, this, &MainWindow::onConfirmCropClicked);
+    connect(m_cancelCropButton, &QPushButton::clicked, this, &MainWindow::onCancelCropClicked);
 }
 
 void MainWindow::setupSidebarAnimation()
@@ -1516,94 +1390,53 @@ void MainWindow::applyLanguage(SettingsDialog::Language language)
     QSettings settings(QStringLiteral("AH50p"), QStringLiteral("AH50p_a1123"));
     settings.setValue(QStringLiteral("language"), static_cast<int>(language));
 
-    // MenuBar
     ui->menuFile->setTitle(localizedText(QStringLiteral("檔案(&F)"), QStringLiteral("&File")));
     ui->menuEdit->setTitle(localizedText(QStringLiteral("編輯(&E)"), QStringLiteral("&Edit")));
     ui->menuImage->setTitle(localizedText(QStringLiteral("影像(&I)"), QStringLiteral("&Image")));
 
-    // Actions
     ui->actionOpen->setText(localizedText(QStringLiteral("開啟(&O)..."), QStringLiteral("&Open...")));
     ui->actionOpen->setStatusTip(localizedText(QStringLiteral("開啟影像檔案"), QStringLiteral("Open an image file")));
-
     ui->actionSave->setText(localizedText(QStringLiteral("儲存(&S)"), QStringLiteral("&Save")));
     ui->actionSave->setStatusTip(localizedText(QStringLiteral("儲存目前影像"), QStringLiteral("Save current image")));
-
     ui->actionSaveAs->setText(localizedText(QStringLiteral("另存新檔(&A)..."), QStringLiteral("Save &As...")));
     ui->actionSaveAs->setStatusTip(localizedText(QStringLiteral("另存影像檔案"), QStringLiteral("Save image as a new file")));
-
     ui->actionExit->setText(localizedText(QStringLiteral("結束(&X)"), QStringLiteral("E&xit")));
     ui->actionExit->setStatusTip(localizedText(QStringLiteral("關閉應用程式"), QStringLiteral("Exit the application")));
-
     ui->actionUndo->setText(localizedText(QStringLiteral("復原(&U)"), QStringLiteral("&Undo")));
     ui->actionUndo->setStatusTip(localizedText(QStringLiteral("復原上一步操作"), QStringLiteral("Undo last action")));
-
     ui->actionRedo->setText(localizedText(QStringLiteral("重做(&R)"), QStringLiteral("&Redo")));
     ui->actionRedo->setStatusTip(localizedText(QStringLiteral("重做操作"), QStringLiteral("Redo last undone action")));
-
     ui->actionReset->setText(localizedText(QStringLiteral("還原影像(&R)"), QStringLiteral("&Reset Image")));
     ui->actionReset->setStatusTip(localizedText(QStringLiteral("還原為原始影像"), QStringLiteral("Restore original image")));
-
     ui->actionSettings->setText(localizedText(QStringLiteral("設定"), QStringLiteral("Settings")));
     ui->actionSettings->setToolTip(localizedText(QStringLiteral("設定"), QStringLiteral("Settings")));
     ui->actionSettings->setStatusTip(localizedText(QStringLiteral("開啟應用程式設定視窗"), QStringLiteral("Open application settings")));
 
-    // ToolBar
     ui->mainToolBar->setWindowTitle(localizedText(QStringLiteral("主工具列"), QStringLiteral("Main Toolbar")));
-    if (m_elementEditTitleLabel) {
-        m_elementEditTitleLabel->setText(localizedText(QStringLiteral("編輯元素"), QStringLiteral("Edit Element")));
-    }
-    if (m_opacityIconLabel) {
-        m_opacityIconLabel->setToolTip(localizedText(QStringLiteral("透明度"), QStringLiteral("Opacity")));
-    }
-    if (m_opacitySlider) {
-        m_opacitySlider->setToolTip(localizedText(QStringLiteral("調整選取元素透明度 (0% - 100%)"), QStringLiteral("Adjust element opacity (0% - 100%)")));
-    }
+    if (m_elementEditTitleLabel) m_elementEditTitleLabel->setText(localizedText(QStringLiteral("編輯元素"), QStringLiteral("Edit Element")));
+    if (m_opacityIconLabel) m_opacityIconLabel->setToolTip(localizedText(QStringLiteral("透明度"), QStringLiteral("Opacity")));
+    if (m_opacitySlider) m_opacitySlider->setToolTip(localizedText(QStringLiteral("調整選取元素透明度 (0% - 100%)"), QStringLiteral("Adjust element opacity (0% - 100%)")));
     if (m_cropElementButton) {
         m_cropElementButton->setText(localizedText(QStringLiteral("裁減"), QStringLiteral("Crop")));
         m_cropElementButton->setToolTip(localizedText(QStringLiteral("裁減選取的元素"), QStringLiteral("Crop selected element")));
     }
-    if (m_elementInfoTitleLabel) {
-        m_elementInfoTitleLabel->setText(localizedText(QStringLiteral("元素"), QStringLiteral("Element")));
-    }
-    if (m_rotateHandleButton) {
-        m_rotateHandleButton->setToolTip(localizedText(QStringLiteral("拖曳旋轉元素"), QStringLiteral("Drag to rotate element")));
-    }
-    if (m_moveHandleButton) {
-        m_moveHandleButton->setToolTip(localizedText(QStringLiteral("拖曳移動元素"), QStringLiteral("Drag to move element")));
-    }
-    if (m_cropHandleButton) {
-        m_cropHandleButton->setToolTip(localizedText(QStringLiteral("裁減元素"), QStringLiteral("Crop element")));
-    }
-    if (m_angleInputSpin) {
-        m_angleInputSpin->setToolTip(localizedText(QStringLiteral("輸入相對於基準角度的旋轉度數"), QStringLiteral("Enter rotation angle relative to base")));
-    }
-    if (m_updateBaseAngleButton) {
-        m_updateBaseAngleButton->setText(localizedText(QStringLiteral("更新基準角度"), QStringLiteral("Update Base Angle")));
-    }
-    if (m_confirmCropButton) {
-        m_confirmCropButton->setText(localizedText(QStringLiteral("確定"), QStringLiteral("Confirm")));
-    }
-    if (m_cancelCropButton) {
-        m_cancelCropButton->setText(localizedText(QStringLiteral("取消"), QStringLiteral("Cancel")));
-    }
+    if (m_elementInfoTitleLabel) m_elementInfoTitleLabel->setText(localizedText(QStringLiteral("元素"), QStringLiteral("Element")));
+    if (m_rotateHandleButton) m_rotateHandleButton->setToolTip(localizedText(QStringLiteral("拖曳旋轉元素"), QStringLiteral("Drag to rotate element")));
+    if (m_moveHandleButton) m_moveHandleButton->setToolTip(localizedText(QStringLiteral("拖曳移動元素"), QStringLiteral("Drag to move element")));
+    if (m_cropHandleButton) m_cropHandleButton->setToolTip(localizedText(QStringLiteral("裁減元素"), QStringLiteral("Crop element")));
+    if (m_angleInputSpin) m_angleInputSpin->setToolTip(localizedText(QStringLiteral("輸入相對於基準角度的旋轉度數"), QStringLiteral("Enter rotation angle relative to base")));
+    if (m_updateBaseAngleButton) m_updateBaseAngleButton->setText(localizedText(QStringLiteral("更新基準角度"), QStringLiteral("Update Base Angle")));
+    if (m_confirmCropButton) m_confirmCropButton->setText(localizedText(QStringLiteral("確定"), QStringLiteral("Confirm")));
+    if (m_cancelCropButton) m_cancelCropButton->setText(localizedText(QStringLiteral("取消"), QStringLiteral("Cancel")));
 
-    // 主要工作區標題與拖曳遮罩文字
     ui->mainWorkspaceTitleLabel->setText(localizedText(QStringLiteral("主要工作區"), QStringLiteral("Main Workspace")));
-    if (m_dropOverlayLabel) {
-        m_dropOverlayLabel->setText(localizedText(QStringLiteral("拖曳加入圖片"), QStringLiteral("Drop Image Here")));
-    }
+    if (m_dropOverlayLabel) m_dropOverlayLabel->setText(localizedText(QStringLiteral("拖曳加入圖片"), QStringLiteral("Drop Image Here")));
 
-    // 縮放控制列
     ui->zoomTitleLabel->setText(localizedText(QStringLiteral("縮放："), QStringLiteral("Zoom:")));
-    ui->zoomSlider->setToolTip(localizedText(
-        QStringLiteral("調整影像縮放比例 (10% - 400%)"),
-        QStringLiteral("Adjust image zoom level (10% - 400%)")));
+    ui->zoomSlider->setToolTip(localizedText(QStringLiteral("調整影像縮放比例 (10% - 400%)"), QStringLiteral("Adjust image zoom level (10% - 400%)")));
     ui->resetZoomButton->setText(localizedText(QStringLiteral("重製縮放比"), QStringLiteral("Reset Zoom")));
-    ui->resetZoomButton->setToolTip(localizedText(
-        QStringLiteral("將縮放比例重置為 100%"),
-        QStringLiteral("Reset zoom level to 100%")));
+    ui->resetZoomButton->setToolTip(localizedText(QStringLiteral("將縮放比例重置為 100%"), QStringLiteral("Reset zoom level to 100%")));
 
-    // 側欄與圖層模式介面
     ui->sidebarTitleLabel->setText(localizedText(QStringLiteral("工具側欄"), QStringLiteral("Tool Sidebar")));
     ui->layerModeButton->setText(localizedText(QStringLiteral("圖層"), QStringLiteral("Layers")));
     ui->otherModeButton->setText(localizedText(QStringLiteral("工具"), QStringLiteral("Tools")));
@@ -1630,9 +1463,7 @@ void MainWindow::applyLanguage(SettingsDialog::Language language)
     if (m_currentPixmap.isNull()) {
         updateEmptyWorkspacePrompt();
         ui->navigatorPreviewLabel->setPixmap(QPixmap());
-        ui->navigatorPreviewLabel->setText(localizedText(
-            QStringLiteral("尚無影像"),
-            QStringLiteral("No Image")));
+        ui->navigatorPreviewLabel->setText(localizedText(QStringLiteral("尚無影像"), QStringLiteral("No Image")));
     }
 
     updateWindowTitle();
@@ -1707,10 +1538,7 @@ QRectF MainWindow::backgroundContentRect() const
 
     const int w = img.width();
     const int h = img.height();
-    int minX = w;
-    int minY = h;
-    int maxX = -1;
-    int maxY = -1;
+    int minX = w, minY = h, maxX = -1, maxY = -1;
 
     for (int y = 0; y < h; ++y) {
         const QRgb *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
@@ -1774,7 +1602,6 @@ QRectF MainWindow::layerCanvasRect(const LayerItem &layer) const
     if (qFuzzyIsNull(layer.rotation)) {
         return QRectF(layer.offset, QSizeF(layer.image.size()));
     }
-
     return layerTransform(layer).mapRect(localRect);
 }
 
@@ -1802,8 +1629,7 @@ int MainWindow::hitTestLayerAtLabelPos(const QPointF &labelPos) const
             continue;
         }
 
-        const QTransform transform = layerTransform(layer);
-        const QPointF localPt = transform.inverted().map(canvasPos);
+        const QPointF localPt = layerTransform(layer).inverted().map(canvasPos);
         if (!QRectF(0.0, 0.0, layer.image.width(), layer.image.height()).contains(localPt)) {
             continue;
         }
@@ -1880,10 +1706,8 @@ void MainWindow::updateSelectionOverlay()
     m_elementHandlesBar->adjustSize();
     const int barW = m_elementHandlesBar->width();
     const int barH = m_elementHandlesBar->height();
-    const int maxX = qMax(0, ui->imageLabel->width() - barW);
-    const int maxY = qMax(0, ui->imageLabel->height() - barH);
-    const int barX = qBound(0, boxRect.center().x() - barW / 2, maxX);
-    const int barY = qBound(0, boxRect.top() - barH - 6, maxY);
+    const int barX = qBound(0, boxRect.center().x() - barW / 2, qMax(0, ui->imageLabel->width() - barW));
+    const int barY = qBound(0, boxRect.top() - barH - 6, qMax(0, ui->imageLabel->height() - barH));
 
     m_elementHandlesBar->move(barX, barY);
     m_elementHandlesBar->show();
@@ -1969,27 +1793,16 @@ void MainWindow::updateElementInfoPanel()
                 QImage(), QPointF(0.5, 0.5), false,
                 localizedText(QStringLiteral("未選取元素"), QStringLiteral("No element selected")));
         }
-        if (m_pivotCoordLabel) {
-            m_pivotCoordLabel->setText(localizedText(QStringLiteral("軸心座標: --"), QStringLiteral("Pivot XY: --")));
-        }
-        if (m_relativeBgCenterLabel) {
-            m_relativeBgCenterLabel->setText(localizedText(
-                QStringLiteral("相對背景中心位置: --"),
-                QStringLiteral("Rel. to Bg Center: --")));
-        }
-        if (m_elementAngleLabel) {
-            m_elementAngleLabel->setText(localizedText(QStringLiteral("角度: --"), QStringLiteral("Angle: --")));
-        }
-        if (m_elementSizeLabel) {
-            m_elementSizeLabel->setText(localizedText(QStringLiteral("大小: --"), QStringLiteral("Size: --")));
-        }
+        if (m_pivotCoordLabel) m_pivotCoordLabel->setText(localizedText(QStringLiteral("軸心座標: --"), QStringLiteral("Pivot XY: --")));
+        if (m_relativeBgCenterLabel) m_relativeBgCenterLabel->setText(localizedText(QStringLiteral("相對背景中心位置: --"), QStringLiteral("Rel. to Bg Center: --")));
+        if (m_elementAngleLabel) m_elementAngleLabel->setText(localizedText(QStringLiteral("角度: --"), QStringLiteral("Angle: --")));
+        if (m_elementSizeLabel) m_elementSizeLabel->setText(localizedText(QStringLiteral("大小: --"), QStringLiteral("Size: --")));
         return;
     }
 
     const LayerItem &layer = m_layers.at(m_activeLayerIndex);
     if (m_elementPivotWidget) {
-        m_elementPivotWidget->setElementData(
-            layer.image, layer.pivotNormalized, true, QString());
+        m_elementPivotWidget->setElementData(layer.image, layer.pivotNormalized, true, QString());
     }
 
     const QPointF pivotPos = layerPivotCanvasPos(layer);
@@ -2004,37 +1817,28 @@ void MainWindow::updateElementInfoPanel()
     }
 
     if (m_pivotCoordLabel) {
-        m_pivotCoordLabel->setText(
-            localizedText(
-                QStringLiteral("軸心座標: (%1, %2)").arg(displayPivotPos.x(), 0, 'f', 1).arg(displayPivotPos.y(), 0, 'f', 1),
-                QStringLiteral("Pivot XY: (%1, %2)").arg(displayPivotPos.x(), 0, 'f', 1).arg(displayPivotPos.y(), 0, 'f', 1)));
+        m_pivotCoordLabel->setText(localizedText(
+            QStringLiteral("軸心座標: (%1, %2)").arg(displayPivotPos.x(), 0, 'f', 1).arg(displayPivotPos.y(), 0, 'f', 1),
+            QStringLiteral("Pivot XY: (%1, %2)").arg(displayPivotPos.x(), 0, 'f', 1).arg(displayPivotPos.y(), 0, 'f', 1)));
     }
     if (m_relativeBgCenterLabel) {
         if (refRect.isValid() && !refRect.isEmpty()) {
             const double dx = pivotPos.x() - refRect.center().x();
             const double dy = pivotPos.y() - refRect.center().y();
-            m_relativeBgCenterLabel->setText(
-                localizedText(
-                    QStringLiteral("相對背景中心位置: (%1, %2)").arg(dx, 0, 'f', 1).arg(dy, 0, 'f', 1),
-                    QStringLiteral("Rel. to Bg Center: (%1, %2)").arg(dx, 0, 'f', 1).arg(dy, 0, 'f', 1)));
-        } else {
             m_relativeBgCenterLabel->setText(localizedText(
-                QStringLiteral("相對背景中心位置: --"),
-                QStringLiteral("Rel. to Bg Center: --")));
+                QStringLiteral("相對背景中心位置: (%1, %2)").arg(dx, 0, 'f', 1).arg(dy, 0, 'f', 1),
+                QStringLiteral("Rel. to Bg Center: (%1, %2)").arg(dx, 0, 'f', 1).arg(dy, 0, 'f', 1)));
+        } else {
+            m_relativeBgCenterLabel->setText(localizedText(QStringLiteral("相對背景中心位置: --"), QStringLiteral("Rel. to Bg Center: --")));
         }
     }
-
     if (m_elementAngleLabel) {
-        m_elementAngleLabel->setText(
-            localizedText(
-                QStringLiteral("角度: %1°").arg(relAngle, 0, 'f', 1),
-                QStringLiteral("Angle: %1°").arg(relAngle, 0, 'f', 1)));
+        m_elementAngleLabel->setText(localizedText(QStringLiteral("角度: %1°").arg(relAngle, 0, 'f', 1), QStringLiteral("Angle: %1°").arg(relAngle, 0, 'f', 1)));
     }
     if (m_elementSizeLabel) {
-        m_elementSizeLabel->setText(
-            localizedText(
-                QStringLiteral("大小: %1 × %2 px").arg(layer.image.width()).arg(layer.image.height()),
-                QStringLiteral("Size: %1 × %2 px").arg(layer.image.width()).arg(layer.image.height())));
+        m_elementSizeLabel->setText(localizedText(
+            QStringLiteral("大小: %1 × %2 px").arg(layer.image.width()).arg(layer.image.height()),
+            QStringLiteral("Size: %1 × %2 px").arg(layer.image.width()).arg(layer.image.height())));
     }
 }
 
@@ -2051,16 +1855,7 @@ void MainWindow::showRotateAnglePopover()
         relAngle += 360.0;
     }
 
-    m_elementEditStartSnapshot.layers = m_layers;
-    m_elementEditStartSnapshot.activeLayerIndex = m_activeLayerIndex;
-    m_elementEditStartSnapshot.hasBackground = m_hasBackground;
-    m_elementEditStartSnapshot.backgroundVisible = m_backgroundVisible;
-    m_elementEditStartSnapshot.backgroundName = m_backgroundName;
-    m_elementEditStartSnapshot.isBackgroundCustomName = m_isBackgroundCustomName;
-    m_elementEditStartSnapshot.backgroundSize = m_backgroundSize;
-    m_elementEditStartSnapshot.backgroundImage = m_backgroundImage;
-    m_elementEditStartSnapshot.backgroundColor = m_canvasBackgroundColor;
-
+    m_elementEditStartSnapshot = captureSnapshot();
     {
         const QSignalBlocker blocker(m_angleInputSpin);
         m_angleInputSpin->setValue(relAngle);
@@ -2083,8 +1878,7 @@ void MainWindow::showRotateAnglePopover()
         const double pixmapOffsetX = (ui->imageLabel->width() - m_displayedImageSize.width()) / 2.0;
         const double pixmapOffsetY = (ui->imageLabel->height() - m_displayedImageSize.height()) / 2.0;
         const QTransform t = layerTransform(layer);
-        QVector<QPointF> pts;
-        QVector<QPointF> normPts;
+        QVector<QPointF> pts, normPts;
         int activeIdx = 4;
         static constexpr double kCoords[3] = {0.0, 0.5, 1.0};
         int idx = 0;
@@ -2114,28 +1908,17 @@ void MainWindow::showRotateAnglePopover()
 
 void MainWindow::hideRotateAnglePopover()
 {
-    if (m_rotatePopover) {
-        m_rotatePopover->hide();
-    }
-    if (m_workspacePivotOverlay) {
-        m_workspacePivotOverlay->setPoints(false, {}, {}, 4);
-    }
+    if (m_rotatePopover) m_rotatePopover->hide();
+    if (m_workspacePivotOverlay) m_workspacePivotOverlay->setPoints(false, {}, {}, 4);
 }
 
 void MainWindow::onAngleInputChanged(double relAngle)
 {
-    if (m_activeLayerIndex < 0 || m_activeLayerIndex >= m_layers.size()) {
-        return;
-    }
+    if (m_activeLayerIndex < 0 || m_activeLayerIndex >= m_layers.size()) return;
 
     double nextRot = std::fmod(m_layers.at(m_activeLayerIndex).rotationBase + relAngle, 360.0);
-    if (nextRot < 0.0) {
-        nextRot += 360.0;
-    }
-
-    if (qFuzzyCompare(m_layers.at(m_activeLayerIndex).rotation, nextRot)) {
-        return;
-    }
+    if (nextRot < 0.0) nextRot += 360.0;
+    if (qFuzzyCompare(m_layers.at(m_activeLayerIndex).rotation, nextRot)) return;
 
     pushUndoSnapshot();
     m_redoStack.clear();
@@ -2148,9 +1931,7 @@ void MainWindow::onAngleInputChanged(double relAngle)
 
 void MainWindow::onUpdateBaseAngleClicked()
 {
-    if (m_activeLayerIndex < 0 || m_activeLayerIndex >= m_layers.size()) {
-        return;
-    }
+    if (m_activeLayerIndex < 0 || m_activeLayerIndex >= m_layers.size()) return;
 
     pushUndoSnapshot();
     m_redoStack.clear();
@@ -2171,49 +1952,31 @@ void MainWindow::onUpdateBaseAngleClicked()
 
 void MainWindow::hideSnapGuideLines()
 {
-    if (m_hSnapGuideLine) {
-        m_hSnapGuideLine->hide();
-    }
-    if (m_vSnapGuideLine) {
-        m_vSnapGuideLine->hide();
-    }
-    if (m_rotateGuideOverlay) {
-        m_rotateGuideOverlay->setGuide(false, QPointF(), 0.0, QString());
-    }
-    if (m_rotateAngleBadge) {
-        m_rotateAngleBadge->hide();
-    }
+    if (m_hSnapGuideLine) m_hSnapGuideLine->hide();
+    if (m_vSnapGuideLine) m_vSnapGuideLine->hide();
+    if (m_rotateGuideOverlay) m_rotateGuideOverlay->setGuide(false, QPointF(), 0.0, QString());
+    if (m_rotateAngleBadge) m_rotateAngleBadge->hide();
 }
 
 void MainWindow::applyElementMoveWithSnap(const QPointF &rawOffset)
 {
-    if (m_activeLayerIndex < 0 || m_activeLayerIndex >= m_layers.size()) {
-        return;
-    }
+    if (m_activeLayerIndex < 0 || m_activeLayerIndex >= m_layers.size()) return;
 
     LayerItem probe = m_layers.at(m_activeLayerIndex);
     probe.offset = rawOffset;
     const QRectF elemRect = layerCanvasRect(probe);
-
     const QRectF refRect = backgroundContentRect();
 
     QPointF snappedOffset = rawOffset;
-    bool snappedH = false;
-    bool snappedV = false;
-    double guideCanvasY = 0.0;
-    double guideCanvasX = 0.0;
+    bool snappedH = false, snappedV = false;
+    double guideCanvasY = 0.0, guideCanvasX = 0.0;
 
     const double effectiveScale = qMax(0.001, m_baseScale * m_zoomFactor);
     const double threshold = qMax(4.0, 8.0 / effectiveScale);
 
     if (refRect.isValid() && elemRect.isValid()) {
-        // 水平對齊特殊點（最高點、水平中點、最低點）
-        const double hDeltas[3] = {
-            refRect.top() - elemRect.top(),
-            refRect.center().y() - elemRect.center().y(),
-            refRect.bottom() - elemRect.bottom()
-        };
-        const double hGuides[3] = { refRect.top(), refRect.center().y(), refRect.bottom() };
+        const double hDeltas[3] = {refRect.top() - elemRect.top(), refRect.center().y() - elemRect.center().y(), refRect.bottom() - elemRect.bottom()};
+        const double hGuides[3] = {refRect.top(), refRect.center().y(), refRect.bottom()};
         double bestHDist = threshold + 1.0;
         for (int k = 0; k < 3; ++k) {
             const double d = qAbs(hDeltas[k]);
@@ -2225,13 +1988,8 @@ void MainWindow::applyElementMoveWithSnap(const QPointF &rawOffset)
             }
         }
 
-        // 垂直對齊特殊點（最左點、垂直中點、最右點）
-        const double vDeltas[3] = {
-            refRect.left() - elemRect.left(),
-            refRect.center().x() - elemRect.center().x(),
-            refRect.right() - elemRect.right()
-        };
-        const double vGuides[3] = { refRect.left(), refRect.center().x(), refRect.right() };
+        const double vDeltas[3] = {refRect.left() - elemRect.left(), refRect.center().x() - elemRect.center().x(), refRect.right() - elemRect.right()};
+        const double vGuides[3] = {refRect.left(), refRect.center().x(), refRect.right()};
         double bestVDist = threshold + 1.0;
         for (int k = 0; k < 3; ++k) {
             const double d = qAbs(vDeltas[k]);
@@ -2249,20 +2007,17 @@ void MainWindow::applyElementMoveWithSnap(const QPointF &rawOffset)
     updateImageDisplay(false);
     updateElementInfoPanel();
 
+    if (m_currentPixmap.isNull() || m_displayedImageSize.isEmpty()) return;
+
     const double pixmapOffsetX = (ui->imageLabel->width() - m_displayedImageSize.width()) / 2.0;
     const double pixmapOffsetY = (ui->imageLabel->height() - m_displayedImageSize.height()) / 2.0;
-    const double scaleX = (!m_currentPixmap.isNull() && m_currentPixmap.width() > 0)
-                              ? static_cast<double>(m_displayedImageSize.width()) / m_currentPixmap.width()
-                              : effectiveScale;
-    const double scaleY = (!m_currentPixmap.isNull() && m_currentPixmap.height() > 0)
-                              ? static_cast<double>(m_displayedImageSize.height()) / m_currentPixmap.height()
-                              : effectiveScale;
+    const double scaleX = static_cast<double>(m_displayedImageSize.width()) / m_currentPixmap.width();
+    const double scaleY = static_cast<double>(m_displayedImageSize.height()) / m_currentPixmap.height();
 
     if (m_hSnapGuideLine) {
-        if (snappedH && !m_displayedImageSize.isEmpty()) {
+        if (snappedH) {
             const int minY = qMax(0, qFloor(pixmapOffsetY));
-            const int maxY = qBound(minY, qFloor(pixmapOffsetY) + m_displayedImageSize.height() - 1,
-                                    qMax(0, ui->imageLabel->height() - 1));
+            const int maxY = qBound(minY, qFloor(pixmapOffsetY) + m_displayedImageSize.height() - 1, qMax(0, ui->imageLabel->height() - 1));
             const int lineY = qBound(minY, qRound(pixmapOffsetY + (guideCanvasY - m_canvasOrigin.y()) * scaleY), maxY);
             m_hSnapGuideLine->setGeometry(0, lineY, qMax(1, ui->imageLabel->width()), 1);
             m_hSnapGuideLine->show();
@@ -2273,10 +2028,9 @@ void MainWindow::applyElementMoveWithSnap(const QPointF &rawOffset)
     }
 
     if (m_vSnapGuideLine) {
-        if (snappedV && !m_displayedImageSize.isEmpty()) {
+        if (snappedV) {
             const int minX = qMax(0, qFloor(pixmapOffsetX));
-            const int maxX = qBound(minX, qFloor(pixmapOffsetX) + m_displayedImageSize.width() - 1,
-                                    qMax(0, ui->imageLabel->width() - 1));
+            const int maxX = qBound(minX, qFloor(pixmapOffsetX) + m_displayedImageSize.width() - 1, qMax(0, ui->imageLabel->width() - 1));
             const int lineX = qBound(minX, qRound(pixmapOffsetX + (guideCanvasX - m_canvasOrigin.x()) * scaleX), maxX);
             m_vSnapGuideLine->setGeometry(lineX, 0, 1, qMax(1, ui->imageLabel->height()));
             m_vSnapGuideLine->show();
@@ -2294,44 +2048,30 @@ QString MainWindow::localizedText(const QString &zh, const QString &en) const
 
 QString MainWindow::extractImagePathFromMimeData(const QMimeData *mimeData) const
 {
-    if (!mimeData || !mimeData->hasUrls()) {
-        return QString();
-    }
+    if (!mimeData || !mimeData->hasUrls()) return QString();
 
-    // 取得 Qt 目前支援的所有影像副檔名（png, jpg, jpeg, bmp, tif, webp 等）
     const QList<QByteArray> supportedFormats = QImageReader::supportedImageFormats();
-
     for (const QUrl &url : mimeData->urls()) {
-        if (!url.isLocalFile()) {
-            continue;
-        }
+        if (!url.isLocalFile()) continue;
         const QString localPath = url.toLocalFile();
         const QFileInfo info(localPath);
-        if (!info.isFile()) {
-            continue;
-        }
+        if (!info.isFile()) continue;
         const QByteArray suffix = info.suffix().toLower().toUtf8();
         if (!suffix.isEmpty() && supportedFormats.contains(suffix)) {
             return localPath;
         }
     }
-
     return QString();
 }
 
 void MainWindow::setDropHighlightActive(bool active)
 {
-    // 1. 切換外層 mainWorkspaceFrame 的動態屬性並重新套用樣式表，讓圓角外框同步亮起
     ui->mainWorkspaceFrame->setProperty("dragActive", active);
     ui->mainWorkspaceFrame->style()->unpolish(ui->mainWorkspaceFrame);
     ui->mainWorkspaceFrame->style()->polish(ui->mainWorkspaceFrame);
     ui->mainWorkspaceFrame->update();
 
-    // 2. 顯示或隱藏覆蓋於影像工作區上方的「拖曳加入圖片」醒目遮罩
-    if (!m_dropOverlayLabel) {
-        return;
-    }
-
+    if (!m_dropOverlayLabel) return;
     if (active) {
         m_dropOverlayLabel->setGeometry(ui->imageScrollArea->rect());
         m_dropOverlayLabel->raise();
@@ -2344,19 +2084,14 @@ void MainWindow::setDropHighlightActive(bool active)
 bool MainWindow::addImageLayerFromPath(const QString &filePath)
 {
     finalizePendingLayerDrop();
-    if (filePath.isEmpty()) {
-        return false;
-    }
+    if (filePath.isEmpty()) return false;
 
     QImage loadedImage(filePath);
     if (loadedImage.isNull()) {
         QMessageBox::warning(
             this,
             localizedText(QStringLiteral("載入失敗"), QStringLiteral("Load Failed")),
-            localizedText(
-                QStringLiteral("無法載入影像檔案：\n%1"),
-                QStringLiteral("Failed to load image file:\n%1")).arg(filePath)
-            );
+            localizedText(QStringLiteral("無法載入影像檔案：\n%1"), QStringLiteral("Failed to load image file:\n%1")).arg(filePath));
         return false;
     }
 
@@ -2375,9 +2110,8 @@ bool MainWindow::addImageLayerFromPath(const QString &filePath)
         updateWindowTitle();
     }
 
-    const int nextNum = nextDefaultLayerNumber();
     LayerItem newLayer;
-    newLayer.name = formatDefaultLayerName(nextNum);
+    newLayer.name = formatDefaultLayerName(nextDefaultLayerNumber());
     newLayer.image = loadedImage.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     newLayer.sourceImage = newLayer.image;
     newLayer.cropRect = newLayer.sourceImage.rect();
@@ -2387,14 +2121,12 @@ bool MainWindow::addImageLayerFromPath(const QString &filePath)
     newLayer.isCustomName = false;
     m_layers.append(newLayer);
 
-    // 新加入且啟用檢視的圖層設為目前工作區編輯圖層
     m_activeLayerIndex = m_layers.size() - 1;
     renumberDefaultLayerNames();
 
     composeAndRefresh();
     rebuildLayerListUI();
 
-    // 若已有背景則以背景為準，否則以目前畫面圖片大小計算顯示比例與縮放
     m_baseScale = calculateFitScale();
     if (!hadDisplayBefore) {
         resetZoom();
@@ -2410,14 +2142,12 @@ bool MainWindow::addImageLayerFromPath(const QString &filePath)
             .arg(m_layers.last().name, info.fileName())
             .arg(loadedImage.width())
             .arg(loadedImage.height()),
-        5000
-        );
+        5000);
     return true;
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent *event)
 {
-    // 僅在偵測到支援的本機圖片檔案時接受拖曳並啟動醒目效果；非圖片檔案直接忽略
     if (!extractImagePathFromMimeData(event->mimeData()).isEmpty()) {
         event->acceptProposedAction();
         setDropHighlightActive(true);
@@ -2444,10 +2174,8 @@ void MainWindow::dragLeaveEvent(QDragLeaveEvent *event)
 void MainWindow::dropEvent(QDropEvent *event)
 {
     setDropHighlightActive(false);
-
     const QString imagePath = extractImagePathFromMimeData(event->mimeData());
     if (!imagePath.isEmpty()) {
-        // 拖曳檔案與開啟檔案按鈕效果一致，皆新增圖片圖層
         addImageLayerFromPath(imagePath);
         event->acceptProposedAction();
     } else {
@@ -2460,9 +2188,7 @@ void MainWindow::onOpenSettings()
     SettingsDialog dialog(m_currentLanguage, this);
     if (dialog.exec() == QDialog::Accepted) {
         applyLanguage(dialog.selectedLanguage());
-        ui->statusbar->showMessage(
-            localizedText(QStringLiteral("已套用設定"), QStringLiteral("Settings applied")),
-            3000);
+        ui->statusbar->showMessage(localizedText(QStringLiteral("已套用設定"), QStringLiteral("Settings applied")), 3000);
     }
 }
 
@@ -2476,8 +2202,7 @@ void MainWindow::onSidebarModeChanged(int modeIndex)
 void MainWindow::onAddLayerClicked()
 {
     finalizePendingLayerDrop();
-    const int nextNum = nextDefaultLayerNumber();
-    const QString defaultName = formatDefaultLayerName(nextNum);
+    const QString defaultName = formatDefaultLayerName(nextDefaultLayerNumber());
 
     bool ok = false;
     const QString inputName = QInputDialog::getText(
@@ -2486,12 +2211,8 @@ void MainWindow::onAddLayerClicked()
         localizedText(QStringLiteral("請輸入圖層名稱："), QStringLiteral("Enter layer name:")),
         QLineEdit::Normal,
         defaultName,
-        &ok
-        );
-
-    if (!ok) {
-        return;
-    }
+        &ok);
+    if (!ok) return;
 
     const QString trimmed = inputName.trimmed();
     const QString finalName = trimmed.isEmpty() ? defaultName : trimmed;
@@ -2505,7 +2226,6 @@ void MainWindow::onAddLayerClicked()
     }
     m_redoStack.clear();
 
-    // 按鈕新增的透明圖層不附帶固定像素尺寸，避免影響圖片大小、縮放與顯示比例
     LayerItem newLayer;
     newLayer.name = finalName;
     newLayer.image = QImage();
@@ -2520,10 +2240,7 @@ void MainWindow::onAddLayerClicked()
     rebuildLayerListUI();
     updateActionStates();
 
-    ui->statusbar->showMessage(
-        localizedText(QStringLiteral("已新增圖層：%1"), QStringLiteral("Added layer: %1"))
-            .arg(m_layers.last().name),
-        3000);
+    ui->statusbar->showMessage(localizedText(QStringLiteral("已新增圖層：%1"), QStringLiteral("Added layer: %1")).arg(m_layers.last().name), 3000);
 }
 
 void MainWindow::onAddBackgroundClicked()
@@ -2553,24 +2270,16 @@ void MainWindow::onAddBackgroundClicked()
             updateImageDisplay(true);
         }
         updateActionStates();
-
-        ui->statusbar->showMessage(
-            localizedText(QStringLiteral("已移除背景"), QStringLiteral("Background removed")),
-            3000);
+        ui->statusbar->showMessage(localizedText(QStringLiteral("已移除背景"), QStringLiteral("Background removed")), 3000);
         return;
     }
 
     BackgroundDialog dialog(m_currentLanguage, this);
-    if (dialog.exec() != QDialog::Accepted) {
-        return;
-    }
+    if (dialog.exec() != QDialog::Accepted) return;
 
     const QSize newSize = dialog.backgroundSize();
-    if (!newSize.isValid() || newSize.isEmpty()) {
-        return;
-    }
+    if (!newSize.isValid() || newSize.isEmpty()) return;
 
-    // 無論原本是否已有圖層或背景，皆記錄操作前快照，使「新增背景」動作可透過復原回到空白狀態
     pushUndoSnapshot();
     m_redoStack.clear();
 
@@ -2594,9 +2303,7 @@ void MainWindow::onAddBackgroundClicked()
     updateActionStates();
 
     ui->statusbar->showMessage(
-        localizedText(
-            QStringLiteral("已設定背景（%1 x %2）"),
-            QStringLiteral("Background set (%1 x %2)"))
+        localizedText(QStringLiteral("已設定背景（%1 x %2）"), QStringLiteral("Background set (%1 x %2)"))
             .arg(newSize.width())
             .arg(newSize.height()),
         4000);
@@ -2605,9 +2312,7 @@ void MainWindow::onAddBackgroundClicked()
 void MainWindow::onToggleBackgroundVisibilityClicked()
 {
     finalizePendingLayerDrop();
-    if (!m_hasBackground) {
-        return;
-    }
+    if (!m_hasBackground) return;
 
     pushUndoSnapshot();
     m_redoStack.clear();
@@ -2616,14 +2321,10 @@ void MainWindow::onToggleBackgroundVisibilityClicked()
     composeAndRefresh();
     rebuildLayerListUI();
 
-    if (!m_currentPixmap.isNull()) {
-        updateImageDisplay(true);
-    }
+    if (!m_currentPixmap.isNull()) updateImageDisplay(true);
     updateActionStates();
 
-    const QString bgLabel = m_backgroundName.isEmpty()
-                                ? localizedText(QStringLiteral("背景"), QStringLiteral("Background"))
-                                : m_backgroundName;
+    const QString bgLabel = m_backgroundName.isEmpty() ? localizedText(QStringLiteral("背景"), QStringLiteral("Background")) : m_backgroundName;
     ui->statusbar->showMessage(
         m_backgroundVisible
             ? localizedText(QStringLiteral("已開啟背景檢視：%1"), QStringLiteral("Background visible: %1")).arg(bgLabel)
@@ -2634,13 +2335,9 @@ void MainWindow::onToggleBackgroundVisibilityClicked()
 void MainWindow::onRenameBackgroundClicked()
 {
     finalizePendingLayerDrop();
-    if (!m_hasBackground) {
-        return;
-    }
+    if (!m_hasBackground) return;
 
-    const QString currentName = m_backgroundName.isEmpty()
-                                    ? localizedText(QStringLiteral("背景"), QStringLiteral("Background"))
-                                    : m_backgroundName;
+    const QString currentName = m_backgroundName.isEmpty() ? localizedText(QStringLiteral("背景"), QStringLiteral("Background")) : m_backgroundName;
     bool ok = false;
     const QString newName = QInputDialog::getText(
         this,
@@ -2648,17 +2345,11 @@ void MainWindow::onRenameBackgroundClicked()
         localizedText(QStringLiteral("請輸入新的背景名稱："), QStringLiteral("Enter new background name:")),
         QLineEdit::Normal,
         currentName,
-        &ok
-        );
-
-    if (!ok) {
-        return;
-    }
+        &ok);
+    if (!ok) return;
 
     const QString trimmed = newName.trimmed();
-    if (trimmed.isEmpty() || trimmed == currentName) {
-        return;
-    }
+    if (trimmed.isEmpty() || trimmed == currentName) return;
 
     pushUndoSnapshot();
     m_redoStack.clear();
@@ -2668,35 +2359,22 @@ void MainWindow::onRenameBackgroundClicked()
     rebuildLayerListUI();
     updateActionStates();
 
-    ui->statusbar->showMessage(
-        localizedText(QStringLiteral("已將背景重新命名為：%1"), QStringLiteral("Renamed background to: %1"))
-            .arg(trimmed),
-        3000);
+    ui->statusbar->showMessage(localizedText(QStringLiteral("已將背景重新命名為：%1"), QStringLiteral("Renamed background to: %1")).arg(trimmed), 3000);
 }
 
 void MainWindow::onDeleteBackgroundClicked()
 {
     finalizePendingLayerDrop();
-    if (!m_hasBackground) {
-        return;
-    }
+    if (!m_hasBackground) return;
 
-    const QString targetName = m_backgroundName.isEmpty()
-                                   ? localizedText(QStringLiteral("背景"), QStringLiteral("Background"))
-                                   : m_backgroundName;
+    const QString targetName = m_backgroundName.isEmpty() ? localizedText(QStringLiteral("背景"), QStringLiteral("Background")) : m_backgroundName;
     const QMessageBox::StandardButton reply = QMessageBox::question(
         this,
         localizedText(QStringLiteral("確認移除背景"), QStringLiteral("Confirm Background Removal")),
-        localizedText(
-            QStringLiteral("確定要移除「%1」嗎？"),
-            QStringLiteral("Are you sure you want to remove \"%1\"?")).arg(targetName),
+        localizedText(QStringLiteral("確定要移除「%1」嗎？"), QStringLiteral("Are you sure you want to remove \"%1\"?")).arg(targetName),
         QMessageBox::Yes | QMessageBox::No,
-        QMessageBox::No
-        );
-
-    if (reply != QMessageBox::Yes) {
-        return;
-    }
+        QMessageBox::No);
+    if (reply != QMessageBox::Yes) return;
 
     pushUndoSnapshot();
     m_redoStack.clear();
@@ -2720,29 +2398,15 @@ void MainWindow::onDeleteBackgroundClicked()
         updateImageDisplay(true);
     }
     updateActionStates();
-
-    ui->statusbar->showMessage(
-        localizedText(QStringLiteral("已移除背景：%1"), QStringLiteral("Removed background: %1"))
-            .arg(targetName),
-        3000);
+    ui->statusbar->showMessage(localizedText(QStringLiteral("已移除背景：%1"), QStringLiteral("Removed background: %1")).arg(targetName), 3000);
 }
 
 void MainWindow::onElementOpacitySliderPressed()
 {
     finalizePendingLayerDrop();
-    if (m_activeLayerIndex < 0 || m_activeLayerIndex >= m_layers.size()) {
-        return;
-    }
+    if (m_activeLayerIndex < 0 || m_activeLayerIndex >= m_layers.size()) return;
 
-    m_elementEditStartSnapshot.layers = m_layers;
-    m_elementEditStartSnapshot.activeLayerIndex = m_activeLayerIndex;
-    m_elementEditStartSnapshot.hasBackground = m_hasBackground;
-    m_elementEditStartSnapshot.backgroundVisible = m_backgroundVisible;
-    m_elementEditStartSnapshot.backgroundName = m_backgroundName;
-    m_elementEditStartSnapshot.isBackgroundCustomName = m_isBackgroundCustomName;
-    m_elementEditStartSnapshot.backgroundSize = m_backgroundSize;
-    m_elementEditStartSnapshot.backgroundImage = m_backgroundImage;
-    m_elementEditStartSnapshot.backgroundColor = m_canvasBackgroundColor;
+    m_elementEditStartSnapshot = captureSnapshot();
     m_hasPendingOpacitySnapshot = true;
 }
 
@@ -2751,16 +2415,13 @@ void MainWindow::onElementOpacityChanged(int value)
     if (m_opacityPercentLabel) {
         m_opacityPercentLabel->setText(QStringLiteral("%1%").arg(value));
     }
-
     if (m_activeLayerIndex < 0 || m_activeLayerIndex >= m_layers.size() ||
         !m_layers.at(m_activeLayerIndex).visible || m_layers.at(m_activeLayerIndex).image.isNull()) {
         return;
     }
 
     const double newOpacity = qBound(0.0, value / 100.0, 1.0);
-    if (qFuzzyCompare(m_layers.at(m_activeLayerIndex).opacity, newOpacity)) {
-        return;
-    }
+    if (qFuzzyCompare(m_layers.at(m_activeLayerIndex).opacity, newOpacity)) return;
 
     if (!m_hasPendingOpacitySnapshot) {
         pushUndoSnapshot();
@@ -2770,16 +2431,12 @@ void MainWindow::onElementOpacityChanged(int value)
     m_layers[m_activeLayerIndex].opacity = newOpacity;
     composeAndRefresh();
     updateImageDisplay(!m_hasPendingOpacitySnapshot);
-    if (!m_hasPendingOpacitySnapshot) {
-        updateActionStates();
-    }
+    if (!m_hasPendingOpacitySnapshot) updateActionStates();
 }
 
 void MainWindow::onElementOpacitySliderReleased()
 {
-    if (!m_hasPendingOpacitySnapshot) {
-        return;
-    }
+    if (!m_hasPendingOpacitySnapshot) return;
 
     m_hasPendingOpacitySnapshot = false;
     if (m_activeLayerIndex >= 0 && m_activeLayerIndex < m_layers.size() &&
@@ -2811,9 +2468,7 @@ void MainWindow::enterCropMode()
     }
 
     LayerItem &layer = m_layers[m_activeLayerIndex];
-    if (!layer.visible || layer.image.isNull()) {
-        return;
-    }
+    if (!layer.visible || layer.image.isNull()) return;
 
     if (layer.sourceImage.isNull()) {
         layer.sourceImage = layer.image;
@@ -2829,14 +2484,9 @@ void MainWindow::enterCropMode()
     const QRect activeCrop = layer.cropRect.intersected(layer.sourceImage.rect());
     layer.cropRect = activeCrop.isEmpty() ? layer.sourceImage.rect() : activeCrop;
 
-    // 計算 sourceImage 座標 -> 目前畫布座標 -> imageLabel 螢幕座標 的完整變換矩陣
     const double effectiveScale = qMax(0.001, m_baseScale * m_zoomFactor);
-    const double scaleX = (m_currentPixmap.width() > 0)
-                              ? static_cast<double>(m_displayedImageSize.width()) / m_currentPixmap.width()
-                              : effectiveScale;
-    const double scaleY = (m_currentPixmap.height() > 0)
-                              ? static_cast<double>(m_displayedImageSize.height()) / m_currentPixmap.height()
-                              : effectiveScale;
+    const double scaleX = (m_currentPixmap.width() > 0) ? static_cast<double>(m_displayedImageSize.width()) / m_currentPixmap.width() : effectiveScale;
+    const double scaleY = (m_currentPixmap.height() > 0) ? static_cast<double>(m_displayedImageSize.height()) / m_currentPixmap.height() : effectiveScale;
     const double pixmapOffsetX = (ui->imageLabel->width() - m_displayedImageSize.width()) / 2.0;
     const double pixmapOffsetY = (ui->imageLabel->height() - m_displayedImageSize.height()) / 2.0;
 
@@ -2859,12 +2509,8 @@ void MainWindow::enterCropMode()
 void MainWindow::exitCropMode()
 {
     m_isCroppingElement = false;
-    if (m_cropOverlay) {
-        m_cropOverlay->hide();
-    }
-    if (m_cropActionBar) {
-        m_cropActionBar->hide();
-    }
+    if (m_cropOverlay) m_cropOverlay->hide();
+    if (m_cropActionBar) m_cropActionBar->hide();
     updateSelectionOverlay();
 }
 
@@ -2878,12 +2524,8 @@ void MainWindow::updateCropOverlayGeometry()
     const LayerItem &layer = m_layers.at(m_activeLayerIndex);
     if (!m_currentPixmap.isNull() && !m_displayedImageSize.isEmpty()) {
         const double effectiveScale = qMax(0.001, m_baseScale * m_zoomFactor);
-        const double scaleX = (m_currentPixmap.width() > 0)
-                                  ? static_cast<double>(m_displayedImageSize.width()) / m_currentPixmap.width()
-                                  : effectiveScale;
-        const double scaleY = (m_currentPixmap.height() > 0)
-                                  ? static_cast<double>(m_displayedImageSize.height()) / m_currentPixmap.height()
-                                  : effectiveScale;
+        const double scaleX = static_cast<double>(m_displayedImageSize.width()) / m_currentPixmap.width();
+        const double scaleY = static_cast<double>(m_displayedImageSize.height()) / m_currentPixmap.height();
         const double pixmapOffsetX = (ui->imageLabel->width() - m_displayedImageSize.width()) / 2.0;
         const double pixmapOffsetY = (ui->imageLabel->height() - m_displayedImageSize.height()) / 2.0;
 
@@ -2928,8 +2570,7 @@ void MainWindow::onConfirmCropClicked()
         layer.cropRect = layer.sourceImage.rect();
     }
 
-    const QRectF rawRect = m_cropOverlay->currentCropRect();
-    const QRect newCrop = rawRect.toAlignedRect().intersected(layer.sourceImage.rect());
+    const QRect newCrop = m_cropOverlay->currentCropRect().toAlignedRect().intersected(layer.sourceImage.rect());
     if (newCrop.isEmpty() || newCrop == layer.cropRect) {
         exitCropMode();
         return;
@@ -2938,16 +2579,12 @@ void MainWindow::onConfirmCropClicked()
     pushUndoSnapshot();
     m_redoStack.clear();
 
-    const QRect oldCrop = (layer.cropRect.isValid() && !layer.cropRect.isEmpty())
-                              ? layer.cropRect
-                              : layer.sourceImage.rect();
-    const QTransform oldT = layerTransform(layer);
-    const QPointF worldSourceOrigin = oldT.map(QPointF(-oldCrop.left(), -oldCrop.top()));
+    const QRect oldCrop = (layer.cropRect.isValid() && !layer.cropRect.isEmpty()) ? layer.cropRect : layer.sourceImage.rect();
+    const QPointF worldSourceOrigin = layerTransform(layer).map(QPointF(-oldCrop.left(), -oldCrop.top()));
 
     layer.cropRect = newCrop;
     layer.image = layer.sourceImage.copy(newCrop);
 
-    // 精準補償位移，確保已保留的像素在任何旋轉角度與軸心下都不會跳動
     const QPointF newLocalPivot(
         layer.image.width() * layer.pivotNormalized.x(),
         layer.image.height() * layer.pivotNormalized.y());
@@ -2965,9 +2602,7 @@ void MainWindow::onConfirmCropClicked()
     updateActionStates();
 
     ui->statusbar->showMessage(
-        localizedText(
-            QStringLiteral("已裁減圖層「%1」（%2 x %3）"),
-            QStringLiteral("Cropped layer \"%1\" (%2 x %3)"))
+        localizedText(QStringLiteral("已裁減圖層「%1」（%2 x %3）"), QStringLiteral("Cropped layer \"%1\" (%2 x %3)"))
             .arg(m_layers.at(m_activeLayerIndex).name)
             .arg(newCrop.width())
             .arg(newCrop.height()),
@@ -2983,9 +2618,7 @@ void MainWindow::onToggleLayerVisibilityClicked(const QUuid &layerId)
 {
     finalizePendingLayerDrop();
     const int index = findLayerIndexById(layerId);
-    if (index < 0 || index >= m_layers.size()) {
-        return;
-    }
+    if (index < 0 || index >= m_layers.size()) return;
 
     pushUndoSnapshot();
     m_redoStack.clear();
@@ -2994,16 +2627,12 @@ void MainWindow::onToggleLayerVisibilityClicked(const QUuid &layerId)
     m_layers[index].visible = newVisible;
 
     if (!newVisible && m_activeLayerIndex == index) {
-        // 停用檢視時不可作為編輯圖層，改選取由高到低第一個仍開啟檢視的圖層（若無則設為 -1）
         m_activeLayerIndex = findFirstVisibleLayerIndex();
     }
 
     composeAndRefresh();
     rebuildLayerListUI();
-
-    if (!m_currentPixmap.isNull()) {
-        updateImageDisplay(true);
-    }
+    if (!m_currentPixmap.isNull()) updateImageDisplay(true);
     updateActionStates();
 
     ui->statusbar->showMessage(
@@ -3017,9 +2646,7 @@ void MainWindow::onRenameLayerClicked(const QUuid &layerId)
 {
     finalizePendingLayerDrop();
     const int index = findLayerIndexById(layerId);
-    if (index < 0 || index >= m_layers.size()) {
-        return;
-    }
+    if (index < 0 || index >= m_layers.size()) return;
 
     const QString currentName = m_layers.at(index).name;
     bool ok = false;
@@ -3029,17 +2656,11 @@ void MainWindow::onRenameLayerClicked(const QUuid &layerId)
         localizedText(QStringLiteral("請輸入新的圖層名稱："), QStringLiteral("Enter new layer name:")),
         QLineEdit::Normal,
         currentName,
-        &ok
-        );
-
-    if (!ok) {
-        return;
-    }
+        &ok);
+    if (!ok) return;
 
     const QString trimmed = newName.trimmed();
-    if (trimmed.isEmpty() || trimmed == currentName) {
-        return;
-    }
+    if (trimmed.isEmpty() || trimmed == currentName) return;
 
     pushUndoSnapshot();
     m_redoStack.clear();
@@ -3049,34 +2670,23 @@ void MainWindow::onRenameLayerClicked(const QUuid &layerId)
     rebuildLayerListUI();
     updateActionStates();
 
-    ui->statusbar->showMessage(
-        localizedText(QStringLiteral("已將圖層重新命名為：%1"), QStringLiteral("Renamed layer to: %1"))
-            .arg(trimmed),
-        3000);
+    ui->statusbar->showMessage(localizedText(QStringLiteral("已將圖層重新命名為：%1"), QStringLiteral("Renamed layer to: %1")).arg(trimmed), 3000);
 }
 
 void MainWindow::onDeleteLayerClicked(const QUuid &layerId)
 {
     finalizePendingLayerDrop();
     const int index = findLayerIndexById(layerId);
-    if (index < 0 || index >= m_layers.size()) {
-        return;
-    }
+    if (index < 0 || index >= m_layers.size()) return;
 
     const QString targetName = m_layers.at(index).name;
     const QMessageBox::StandardButton reply = QMessageBox::question(
         this,
         localizedText(QStringLiteral("確認移除圖層"), QStringLiteral("Confirm Layer Removal")),
-        localizedText(
-            QStringLiteral("確定要移除圖層「%1」嗎？"),
-            QStringLiteral("Are you sure you want to remove layer \"%1\"?")).arg(targetName),
+        localizedText(QStringLiteral("確定要移除圖層「%1」嗎？"), QStringLiteral("Are you sure you want to remove layer \"%1\"?")).arg(targetName),
         QMessageBox::Yes | QMessageBox::No,
-        QMessageBox::No
-        );
-
-    if (reply != QMessageBox::Yes) {
-        return;
-    }
+        QMessageBox::No);
+    if (reply != QMessageBox::Yes) return;
 
     pushUndoSnapshot();
     m_redoStack.clear();
@@ -3086,11 +2696,7 @@ void MainWindow::onDeleteLayerClicked(const QUuid &layerId)
                                : QUuid();
 
     m_layers.removeAt(index);
-    if (!activeId.isNull()) {
-        m_activeLayerIndex = findLayerIndexById(activeId);
-    } else {
-        m_activeLayerIndex = findFirstVisibleLayerIndex();
-    }
+    m_activeLayerIndex = !activeId.isNull() ? findLayerIndexById(activeId) : findFirstVisibleLayerIndex();
 
     renumberDefaultLayerNames();
     composeAndRefresh();
@@ -3106,48 +2712,32 @@ void MainWindow::onDeleteLayerClicked(const QUuid &layerId)
         updateImageDisplay(true);
     }
     updateActionStates();
-
-    ui->statusbar->showMessage(
-        localizedText(QStringLiteral("已移除圖層：%1"), QStringLiteral("Removed layer: %1"))
-            .arg(targetName),
-        3000);
+    ui->statusbar->showMessage(localizedText(QStringLiteral("已移除圖層：%1"), QStringLiteral("Removed layer: %1")).arg(targetName), 3000);
 }
 
 void MainWindow::onLayerSelected(const QUuid &layerId)
 {
     finalizePendingLayerDrop();
-    if (m_isCroppingElement) {
-        exitCropMode();
-    }
-    const int index = findLayerIndexById(layerId);
-    if (index < 0 || index >= m_layers.size()) {
-        return;
-    }
+    if (m_isCroppingElement) exitCropMode();
 
-    // 停用檢視的圖層無法選取進行編輯
+    const int index = findLayerIndexById(layerId);
+    if (index < 0 || index >= m_layers.size()) return;
+
     if (!m_layers.at(index).visible) {
         ui->statusbar->showMessage(
-            localizedText(
-                QStringLiteral("圖層「%1」已停用檢視，無法選取編輯"),
-                QStringLiteral("Layer \"%1\" is hidden and cannot be selected for editing")).arg(m_layers.at(index).name),
+            localizedText(QStringLiteral("圖層「%1」已停用檢視，無法選取編輯"), QStringLiteral("Layer \"%1\" is hidden and cannot be selected for editing")).arg(m_layers.at(index).name),
             3000);
         return;
     }
 
-    if (index == m_activeLayerIndex) {
-        return;
-    }
+    if (index == m_activeLayerIndex) return;
 
     m_activeLayerIndex = index;
     rebuildLayerListUI();
     updateSelectionOverlay();
     updateActionStates();
 
-    ui->statusbar->showMessage(
-        localizedText(
-            QStringLiteral("目前編輯圖層：%1"),
-            QStringLiteral("Active editing layer: %1")).arg(m_layers.at(index).name),
-        3000);
+    ui->statusbar->showMessage(localizedText(QStringLiteral("目前編輯圖層：%1"), QStringLiteral("Active editing layer: %1")).arg(m_layers.at(index).name), 3000);
 }
 
 QString MainWindow::formatDefaultLayerName(int number) const
@@ -3159,9 +2749,7 @@ int MainWindow::nextDefaultLayerNumber() const
 {
     int count = 0;
     for (const LayerItem &layer : std::as_const(m_layers)) {
-        if (!layer.isBackground) {
-            ++count;
-        }
+        if (!layer.isBackground) ++count;
     }
     return count + 1;
 }
@@ -3176,7 +2764,6 @@ void MainWindow::renumberDefaultLayerNames()
             }
             continue;
         }
-
         if (!layer.isCustomName) {
             layer.name = formatDefaultLayerName(number);
         }
@@ -3188,8 +2775,8 @@ void MainWindow::composeAndRefresh()
 {
     QSize canvasSize;
     QPointF canvasOrigin(0.0, 0.0);
+
     if (m_hasBackground && m_backgroundSize.isValid() && !m_backgroundSize.isEmpty()) {
-        // 已設定背景時：以背景尺寸為畫布大小，原點固定為 (0, 0)，超過背景範圍自動裁切
         canvasSize = m_backgroundSize;
         canvasOrigin = QPointF(0.0, 0.0);
     } else {
@@ -3201,16 +2788,11 @@ void MainWindow::composeAndRefresh()
             return;
         }
 
-        // 未設定背景時：動態包圍所有可見圖層，取消固定圖片邊緣，並以最左上角為原點 (0, 0)
         QRectF unionBounds;
         for (const LayerItem &layer : std::as_const(m_layers)) {
-            if (!layer.visible || layer.image.isNull()) {
-                continue;
-            }
+            if (!layer.visible || layer.image.isNull()) continue;
             const QRectF bounds = layerCanvasRect(layer);
-            if (!bounds.isValid() || bounds.isEmpty()) {
-                continue;
-            }
+            if (!bounds.isValid() || bounds.isEmpty()) continue;
             unionBounds = unionBounds.isValid() ? unionBounds.united(bounds) : bounds;
         }
         if (unionBounds.isValid() && !unionBounds.isEmpty()) {
@@ -3240,18 +2822,15 @@ void MainWindow::composeAndRefresh()
     if (!m_canvasOrigin.isNull()) {
         painter.translate(-m_canvasOrigin);
     }
+
     const bool hasBackgroundShape = (m_hasBackground && !m_backgroundImage.isNull());
     if (hasBackgroundShape && m_backgroundVisible) {
         painter.drawImage(QRect(QPoint(0, 0), canvasSize), m_backgroundImage);
-        // 顯示背景時：以背景圖片本身的透明遮罩形狀裁切上方所有圖層
         painter.setCompositionMode(QPainter::CompositionMode_SourceAtop);
     }
 
-    // 由低到高依序繪製每個開啟檢視的可見圖層（含位移、旋轉與透明度；超出背景範圍自動裁切）
     for (const LayerItem &layer : std::as_const(m_layers)) {
-        if (!layer.visible || layer.image.isNull() || layer.opacity <= 0.0) {
-            continue;
-        }
+        if (!layer.visible || layer.image.isNull() || layer.opacity <= 0.0) continue;
         painter.save();
         painter.setOpacity(qBound(0.0, layer.opacity, 1.0));
         painter.setTransform(layerTransform(layer), true);
@@ -3260,7 +2839,6 @@ void MainWindow::composeAndRefresh()
     }
 
     if (hasBackgroundShape && !m_backgroundVisible) {
-        // 隱藏背景時：仍以背景圖片的透明遮罩形狀（DestinationIn）裁切所有圖層，但背景本身保持透明不顯示
         painter.setCompositionMode(QPainter::CompositionMode_DestinationIn);
         painter.drawImage(QRect(QPoint(0, 0), canvasSize), m_backgroundImage);
     }
@@ -3273,18 +2851,13 @@ void MainWindow::composeAndRefresh()
 
 void MainWindow::rebuildLayerListUI()
 {
-    if (!ui || !ui->layerListLayout) {
-        return;
-    }
+    if (!ui || !ui->layerListLayout) return;
 
     stopRowSlideAnimations();
 
-    // 清除除了末端垂直 Spacer 以外的所有舊圖層項目
     for (int i = ui->layerListLayout->count() - 1; i >= 0; --i) {
         QLayoutItem *item = ui->layerListLayout->itemAt(i);
-        if (!item) {
-            continue;
-        }
+        if (!item) continue;
         if (QWidget *w = item->widget()) {
             ui->layerListLayout->takeAt(i);
             w->deleteLater();
@@ -3292,11 +2865,8 @@ void MainWindow::rebuildLayerListUI()
     }
 
     const int insertPos = qMax(0, ui->layerListLayout->count() - 1);
-
     if (m_layers.isEmpty() && !m_hasBackground) {
-        auto *emptyLabel = new QLabel(
-            localizedText(QStringLiteral("尚無圖層"), QStringLiteral("No Layers")),
-            ui->layerScrollContents);
+        auto *emptyLabel = new QLabel(localizedText(QStringLiteral("尚無圖層"), QStringLiteral("No Layers")), ui->layerScrollContents);
         emptyLabel->setAlignment(Qt::AlignCenter);
         emptyLabel->setStyleSheet(QStringLiteral("color: #777777; font-size: 12px; padding: 12px 4px; background: transparent;"));
         ui->layerListLayout->insertWidget(insertPos, emptyLabel);
@@ -3309,7 +2879,6 @@ void MainWindow::rebuildLayerListUI()
     const QIcon pencilIcon = createPencilIcon();
     const QIcon trashIcon = createTrashIcon();
 
-    // 依高到低由上至下排列（最高層顯示在最上方，底層/背景在最下方）
     for (int i = m_layers.size() - 1; i >= 0; --i) {
         const LayerItem &layer = m_layers.at(i);
         const bool isActive = (i == m_activeLayerIndex && layer.visible);
@@ -3318,27 +2887,14 @@ void MainWindow::rebuildLayerListUI()
         rowFrame->setFrameShape(QFrame::NoFrame);
         rowFrame->setProperty("layerId", layer.id.toString());
         rowFrame->setStyleSheet(isActive
-                                    ? QStringLiteral(
-                                          "QFrame {"
-                                          "    background-color: #4a4a50;"
-                                          "    border: 1px solid #85858f;"
-                                          "    border-radius: 5px;"
-                                          "}")
-                                    : QStringLiteral(
-                                          "QFrame {"
-                                          "    background-color: #2d2d30;"
-                                          "    border: 1px solid #3c3c3c;"
-                                          "    border-radius: 5px;"
-                                          "}"
-                                          "QFrame:hover {"
-                                          "    background-color: #3a3a3d;"
-                                          "}"));
+                                    ? QStringLiteral("QFrame { background-color: #4a4a50; border: 1px solid #85858f; border-radius: 5px; }")
+                                    : QStringLiteral("QFrame { background-color: #2d2d30; border: 1px solid #3c3c3c; border-radius: 5px; }"
+                                                     "QFrame:hover { background-color: #3a3a3d; }"));
 
         auto *rowLayout = new QHBoxLayout(rowFrame);
         rowLayout->setContentsMargins(4, 3, 4, 3);
         rowLayout->setSpacing(2);
 
-        // 最前端：兩條水平線拖曳把手（支援上下拖動改變圖層位置）
         auto *dragHandleLabel = new QLabel(rowFrame);
         dragHandleLabel->setPixmap(dragIcon.pixmap(16, 16));
         dragHandleLabel->setFixedSize(18, 22);
@@ -3349,38 +2905,28 @@ void MainWindow::rebuildLayerListUI()
         dragHandleLabel->setStyleSheet(QStringLiteral("background: transparent; border: none;"));
         dragHandleLabel->installEventFilter(this);
 
-        // 圖層名稱按鈕（停用檢視時不可選取編輯）
         auto *selectBtn = new QPushButton(layer.name, rowFrame);
         selectBtn->setFlat(true);
         selectBtn->setEnabled(layer.visible);
         selectBtn->setCursor(layer.visible ? Qt::PointingHandCursor : Qt::ForbiddenCursor);
         selectBtn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         if (!layer.visible) {
-            selectBtn->setStyleSheet(QStringLiteral(
-                "QPushButton { text-align: left; color: #707075; border: none; background: transparent; padding: 3px 2px; }"));
+            selectBtn->setStyleSheet(QStringLiteral("QPushButton { text-align: left; color: #707075; border: none; background: transparent; padding: 3px 2px; }"));
         } else if (isActive) {
-            selectBtn->setStyleSheet(QStringLiteral(
-                "QPushButton { text-align: left; color: #ffffff; font-weight: bold; border: none; background: transparent; padding: 3px 2px; }"));
+            selectBtn->setStyleSheet(QStringLiteral("QPushButton { text-align: left; color: #ffffff; font-weight: bold; border: none; background: transparent; padding: 3px 2px; }"));
         } else {
-            selectBtn->setStyleSheet(QStringLiteral(
-                "QPushButton { text-align: left; color: #d4d4d4; border: none; background: transparent; padding: 3px 2px; }"));
+            selectBtn->setStyleSheet(QStringLiteral("QPushButton { text-align: left; color: #d4d4d4; border: none; background: transparent; padding: 3px 2px; }"));
         }
 
-        // 眼睛檢視開關圖示（位於畫筆與垃圾桶之前）
         auto *eyeBtn = new QToolButton(rowFrame);
         eyeBtn->setIcon(layer.visible ? eyeOpenIcon : eyeClosedIcon);
         eyeBtn->setIconSize(QSize(15, 15));
         eyeBtn->setFixedSize(22, 22);
         eyeBtn->setAutoRaise(true);
         eyeBtn->setCursor(Qt::PointingHandCursor);
-        eyeBtn->setToolTip(layer.visible
-                               ? localizedText(QStringLiteral("停用檢視"), QStringLiteral("Hide Layer"))
-                               : localizedText(QStringLiteral("開啟檢視"), QStringLiteral("Show Layer")));
-        eyeBtn->setStyleSheet(QStringLiteral(
-            "QToolButton { border: none; border-radius: 4px; background: transparent; }"
-            "QToolButton:hover { background-color: rgba(255, 255, 255, 35); }"));
+        eyeBtn->setToolTip(layer.visible ? localizedText(QStringLiteral("停用檢視"), QStringLiteral("Hide Layer")) : localizedText(QStringLiteral("開啟檢視"), QStringLiteral("Show Layer")));
+        eyeBtn->setStyleSheet(QStringLiteral("QToolButton { border: none; border-radius: 4px; background: transparent; } QToolButton:hover { background-color: rgba(255, 255, 255, 35); }"));
 
-        // 白色畫筆圖示（修改圖層名稱）
         auto *renameBtn = new QToolButton(rowFrame);
         renameBtn->setIcon(pencilIcon);
         renameBtn->setIconSize(QSize(14, 14));
@@ -3388,11 +2934,8 @@ void MainWindow::rebuildLayerListUI()
         renameBtn->setAutoRaise(true);
         renameBtn->setCursor(Qt::PointingHandCursor);
         renameBtn->setToolTip(localizedText(QStringLiteral("修改圖層名稱"), QStringLiteral("Rename Layer")));
-        renameBtn->setStyleSheet(QStringLiteral(
-            "QToolButton { border: none; border-radius: 4px; background: transparent; }"
-            "QToolButton:hover { background-color: rgba(255, 255, 255, 35); }"));
+        renameBtn->setStyleSheet(QStringLiteral("QToolButton { border: none; border-radius: 4px; background: transparent; } QToolButton:hover { background-color: rgba(255, 255, 255, 35); }"));
 
-        // 紅色垃圾桶圖示（移除圖層）
         auto *deleteBtn = new QToolButton(rowFrame);
         deleteBtn->setIcon(trashIcon);
         deleteBtn->setIconSize(QSize(14, 14));
@@ -3400,23 +2943,13 @@ void MainWindow::rebuildLayerListUI()
         deleteBtn->setAutoRaise(true);
         deleteBtn->setCursor(Qt::PointingHandCursor);
         deleteBtn->setToolTip(localizedText(QStringLiteral("移除圖層"), QStringLiteral("Remove Layer")));
-        deleteBtn->setStyleSheet(QStringLiteral(
-            "QToolButton { border: none; border-radius: 4px; background: transparent; }"
-            "QToolButton:hover { background-color: rgba(255, 69, 58, 45); }"));
+        deleteBtn->setStyleSheet(QStringLiteral("QToolButton { border: none; border-radius: 4px; background: transparent; } QToolButton:hover { background-color: rgba(255, 69, 58, 45); }"));
 
         const QUuid layerId = layer.id;
-        connect(selectBtn, &QPushButton::clicked, this, [this, layerId]() {
-            onLayerSelected(layerId);
-        });
-        connect(eyeBtn, &QToolButton::clicked, this, [this, layerId]() {
-            onToggleLayerVisibilityClicked(layerId);
-        });
-        connect(renameBtn, &QToolButton::clicked, this, [this, layerId]() {
-            onRenameLayerClicked(layerId);
-        });
-        connect(deleteBtn, &QToolButton::clicked, this, [this, layerId]() {
-            onDeleteLayerClicked(layerId);
-        });
+        connect(selectBtn, &QPushButton::clicked, this, [this, layerId]() { onLayerSelected(layerId); });
+        connect(eyeBtn, &QToolButton::clicked, this, [this, layerId]() { onToggleLayerVisibilityClicked(layerId); });
+        connect(renameBtn, &QToolButton::clicked, this, [this, layerId]() { onRenameLayerClicked(layerId); });
+        connect(deleteBtn, &QToolButton::clicked, this, [this, layerId]() { onDeleteLayerClicked(layerId); });
 
         rowLayout->addWidget(dragHandleLabel);
         rowLayout->addWidget(selectBtn);
@@ -3427,36 +2960,23 @@ void MainWindow::rebuildLayerListUI()
         ui->layerListLayout->insertWidget(ui->layerListLayout->count() - 1, rowFrame);
     }
 
-    // 若已設定背景，將背景固定顯示於滾動容器最下方（保留檢視、改名、移除，不可拖動排序）
     if (m_hasBackground) {
         auto *bgRowFrame = new QFrame(ui->layerScrollContents);
         bgRowFrame->setFrameShape(QFrame::NoFrame);
         bgRowFrame->setProperty("isBackgroundRow", true);
-        bgRowFrame->setStyleSheet(QStringLiteral(
-            "QFrame {"
-            "    background-color: #26262a;"
-            "    border: 1px solid #3c3c42;"
-            "    border-radius: 5px;"
-            "}"
-            "QFrame:hover {"
-            "    background-color: #323236;"
-            "}"));
+        bgRowFrame->setStyleSheet(QStringLiteral("QFrame { background-color: #26262a; border: 1px solid #3c3c42; border-radius: 5px; }"
+                                                 "QFrame:hover { background-color: #323236; }"));
 
         auto *bgLayout = new QHBoxLayout(bgRowFrame);
         bgLayout->setContentsMargins(4, 3, 4, 3);
         bgLayout->setSpacing(2);
 
-        // 最前端保留對齊空間，不放置拖曳把手且不支援上下拖動
         auto *pinSpacer = new QLabel(bgRowFrame);
         pinSpacer->setFixedSize(18, 22);
         pinSpacer->setStyleSheet(QStringLiteral("background: transparent; border: none;"));
-        pinSpacer->setToolTip(localizedText(
-            QStringLiteral("背景固定於最底層，無法變更順序"),
-            QStringLiteral("Background is pinned at the bottom")));
+        pinSpacer->setToolTip(localizedText(QStringLiteral("背景固定於最底層，無法變更順序"), QStringLiteral("Background is pinned at the bottom")));
 
-        const QString displayBgName = m_backgroundName.isEmpty()
-                                          ? localizedText(QStringLiteral("背景"), QStringLiteral("Background"))
-                                          : m_backgroundName;
+        const QString displayBgName = m_backgroundName.isEmpty() ? localizedText(QStringLiteral("背景"), QStringLiteral("Background")) : m_backgroundName;
         auto *bgNameLabel = new QLabel(displayBgName, bgRowFrame);
         bgNameLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         bgNameLabel->setStyleSheet(m_backgroundVisible
@@ -3469,12 +2989,8 @@ void MainWindow::rebuildLayerListUI()
         bgEyeBtn->setFixedSize(22, 22);
         bgEyeBtn->setAutoRaise(true);
         bgEyeBtn->setCursor(Qt::PointingHandCursor);
-        bgEyeBtn->setToolTip(m_backgroundVisible
-                                 ? localizedText(QStringLiteral("停用背景檢視"), QStringLiteral("Hide Background"))
-                                 : localizedText(QStringLiteral("開啟背景檢視"), QStringLiteral("Show Background")));
-        bgEyeBtn->setStyleSheet(QStringLiteral(
-            "QToolButton { border: none; border-radius: 4px; background: transparent; }"
-            "QToolButton:hover { background-color: rgba(255, 255, 255, 35); }"));
+        bgEyeBtn->setToolTip(m_backgroundVisible ? localizedText(QStringLiteral("停用背景檢視"), QStringLiteral("Hide Background")) : localizedText(QStringLiteral("開啟背景檢視"), QStringLiteral("Show Background")));
+        bgEyeBtn->setStyleSheet(QStringLiteral("QToolButton { border: none; border-radius: 4px; background: transparent; } QToolButton:hover { background-color: rgba(255, 255, 255, 35); }"));
 
         auto *bgRenameBtn = new QToolButton(bgRowFrame);
         bgRenameBtn->setIcon(pencilIcon);
@@ -3483,9 +2999,7 @@ void MainWindow::rebuildLayerListUI()
         bgRenameBtn->setAutoRaise(true);
         bgRenameBtn->setCursor(Qt::PointingHandCursor);
         bgRenameBtn->setToolTip(localizedText(QStringLiteral("修改背景名稱"), QStringLiteral("Rename Background")));
-        bgRenameBtn->setStyleSheet(QStringLiteral(
-            "QToolButton { border: none; border-radius: 4px; background: transparent; }"
-            "QToolButton:hover { background-color: rgba(255, 255, 255, 35); }"));
+        bgRenameBtn->setStyleSheet(QStringLiteral("QToolButton { border: none; border-radius: 4px; background: transparent; } QToolButton:hover { background-color: rgba(255, 255, 255, 35); }"));
 
         auto *bgDeleteBtn = new QToolButton(bgRowFrame);
         bgDeleteBtn->setIcon(trashIcon);
@@ -3494,9 +3008,7 @@ void MainWindow::rebuildLayerListUI()
         bgDeleteBtn->setAutoRaise(true);
         bgDeleteBtn->setCursor(Qt::PointingHandCursor);
         bgDeleteBtn->setToolTip(localizedText(QStringLiteral("移除背景"), QStringLiteral("Remove Background")));
-        bgDeleteBtn->setStyleSheet(QStringLiteral(
-            "QToolButton { border: none; border-radius: 4px; background: transparent; }"
-            "QToolButton:hover { background-color: rgba(255, 69, 58, 45); }"));
+        bgDeleteBtn->setStyleSheet(QStringLiteral("QToolButton { border: none; border-radius: 4px; background: transparent; } QToolButton:hover { background-color: rgba(255, 69, 58, 45); }"));
 
         connect(bgEyeBtn, &QToolButton::clicked, this, &MainWindow::onToggleBackgroundVisibilityClicked);
         connect(bgRenameBtn, &QToolButton::clicked, this, &MainWindow::onRenameBackgroundClicked);
@@ -3514,11 +3026,7 @@ void MainWindow::rebuildLayerListUI()
 
 void MainWindow::updateDragPreviewPosition()
 {
-    if (!m_dragPreviewLabel) {
-        return;
-    }
-
-    // 將縮小後的圖層名稱提示保持於鼠標右下方微偏移位置
+    if (!m_dragPreviewLabel) return;
     const int x = m_dragCursorInMainWindow.x() - m_dragPreviewLabel->width() / 2;
     const int y = m_dragCursorInMainWindow.y() - m_dragPreviewLabel->height() / 2;
     m_dragPreviewLabel->move(x, y);
@@ -3538,41 +3046,28 @@ void MainWindow::stopRowSlideAnimations()
 void MainWindow::animateLayerRowsForTarget(int insertIdx)
 {
     const int rowCount = qMin(m_dragRowWidgets.size(), m_dragRowBaseRects.size());
-    if (rowCount <= 0 || m_dragFromVisualIndex < 0 || m_dragFromVisualIndex >= rowCount) {
-        return;
-    }
+    if (rowCount <= 0 || m_dragFromVisualIndex < 0 || m_dragFromVisualIndex >= rowCount) return;
 
     const int clampedInsert = qBound(0, insertIdx, rowCount - 1);
-
-    // 確保動畫清單長度與圖層列一致
     while (m_rowSlideAnimations.size() < rowCount) {
         m_rowSlideAnimations.append(nullptr);
     }
 
     for (int k = 0; k < rowCount; ++k) {
         QFrame *row = m_dragRowWidgets.at(k);
-        if (!row) {
-            continue;
-        }
+        if (!row) continue;
 
         int slotIdx = k;
         if (k == m_dragFromVisualIndex) {
-            // 原佔位框也同步滑往目的槽位
             slotIdx = clampedInsert;
-        } else if (m_dragFromVisualIndex < clampedInsert) {
-            if (k > m_dragFromVisualIndex && k <= clampedInsert) {
-                slotIdx = k - 1;
-            }
-        } else if (m_dragFromVisualIndex > clampedInsert) {
-            if (k >= clampedInsert && k < m_dragFromVisualIndex) {
-                slotIdx = k + 1;
-            }
+        } else if (m_dragFromVisualIndex < clampedInsert && k > m_dragFromVisualIndex && k <= clampedInsert) {
+            slotIdx = k - 1;
+        } else if (m_dragFromVisualIndex > clampedInsert && k >= clampedInsert && k < m_dragFromVisualIndex) {
+            slotIdx = k + 1;
         }
 
         const QPoint targetPos = m_dragRowBaseRects.at(slotIdx).topLeft();
-        if (row->pos() == targetPos) {
-            continue;
-        }
+        if (row->pos() == targetPos) continue;
 
         if (m_rowSlideAnimations[k]) {
             m_rowSlideAnimations[k]->stop();
@@ -3592,9 +3087,7 @@ void MainWindow::animateLayerRowsForTarget(int insertIdx)
 
 void MainWindow::commitLayerDropAnimation()
 {
-    if (!m_isLayerDropAnimating) {
-        return;
-    }
+    if (!m_isLayerDropAnimating) return;
 
     m_isLayerDropAnimating = false;
     stopRowSlideAnimations();
@@ -3616,20 +3109,14 @@ void MainWindow::commitLayerDropAnimation()
 
     for (int k = 0; k < rowCount; ++k) {
         QFrame *row = m_dragRowWidgets.at(k);
-        if (!row) {
-            continue;
-        }
+        if (!row) continue;
         const QUuid id = QUuid::fromString(row->property("layerId").toString());
         visualIds.append(id);
-        if (id == m_draggedLayerId) {
-            fromVisualIdx = k;
-        }
+        if (id == m_draggedLayerId) fromVisualIdx = k;
     }
 
     const int targetIdx = qBound(0, m_pendingDropTargetVisualIndex, visualIds.size());
-    const bool orderChanged = (fromVisualIdx >= 0) &&
-                              (targetIdx != fromVisualIdx) &&
-                              (targetIdx != fromVisualIdx + 1);
+    const bool orderChanged = (fromVisualIdx >= 0) && (targetIdx != fromVisualIdx) && (targetIdx != fromVisualIdx + 1);
 
     m_dragRowWidgets.clear();
     m_dragRowBaseRects.clear();
@@ -3644,12 +3131,9 @@ void MainWindow::commitLayerDropAnimation()
 
         QList<LayerItem> reordered;
         reordered.reserve(m_layers.size());
-        // visualIds 為由高到低，反向加入還原為低到高
         for (int k = visualIds.size() - 1; k >= 0; --k) {
             const int oldIdx = findLayerIndexById(visualIds.at(k));
-            if (oldIdx >= 0) {
-                reordered.append(m_layers.at(oldIdx));
-            }
+            if (oldIdx >= 0) reordered.append(m_layers.at(oldIdx));
         }
 
         const QUuid activeId = (m_activeLayerIndex >= 0 && m_activeLayerIndex < m_layers.size())
@@ -3665,9 +3149,7 @@ void MainWindow::commitLayerDropAnimation()
         renumberDefaultLayerNames();
         composeAndRefresh();
         rebuildLayerListUI();
-        if (!m_currentPixmap.isNull()) {
-            updateImageDisplay(true);
-        }
+        if (!m_currentPixmap.isNull()) updateImageDisplay(true);
         updateActionStates();
     } else {
         rebuildLayerListUI();
@@ -3676,36 +3158,20 @@ void MainWindow::commitLayerDropAnimation()
 
 void MainWindow::finalizePendingLayerDrop()
 {
-    if (!m_isLayerDropAnimating) {
-        return;
-    }
-
-    if (m_dragDropAnimation) {
-        m_dragDropAnimation->stop();
-    }
+    if (!m_isLayerDropAnimating) return;
+    if (m_dragDropAnimation) m_dragDropAnimation->stop();
     commitLayerDropAnimation();
 }
 
 void MainWindow::pushUndoSnapshot()
 {
-    CanvasSnapshot snapshot;
-    snapshot.layers = m_layers;
-    snapshot.activeLayerIndex = m_activeLayerIndex;
-    snapshot.hasBackground = m_hasBackground;
-    snapshot.backgroundVisible = m_backgroundVisible;
-    snapshot.backgroundName = m_backgroundName;
-    snapshot.isBackgroundCustomName = m_isBackgroundCustomName;
-    snapshot.backgroundSize = m_backgroundSize;
-    snapshot.backgroundImage = m_backgroundImage;
-    snapshot.backgroundColor = m_canvasBackgroundColor;
-    m_undoStack.push(snapshot);
+    m_undoStack.push(captureSnapshot());
 }
 
 void MainWindow::restoreSnapshot(const CanvasSnapshot &snapshot)
 {
-    if (m_isCroppingElement) {
-        exitCropMode();
-    }
+    if (m_isCroppingElement) exitCropMode();
+
     m_layers = snapshot.layers;
     m_activeLayerIndex = snapshot.activeLayerIndex;
     m_hasBackground = snapshot.hasBackground;
@@ -3716,8 +3182,7 @@ void MainWindow::restoreSnapshot(const CanvasSnapshot &snapshot)
     m_backgroundImage = snapshot.backgroundImage;
     m_canvasBackgroundColor = snapshot.backgroundColor;
 
-    if (m_activeLayerIndex >= 0 && m_activeLayerIndex < m_layers.size() &&
-        !m_layers.at(m_activeLayerIndex).visible) {
+    if (m_activeLayerIndex >= 0 && m_activeLayerIndex < m_layers.size() && !m_layers.at(m_activeLayerIndex).visible) {
         m_activeLayerIndex = findFirstVisibleLayerIndex();
     }
 
@@ -3739,9 +3204,7 @@ void MainWindow::restoreSnapshot(const CanvasSnapshot &snapshot)
 int MainWindow::findLayerIndexById(const QUuid &layerId) const
 {
     for (int i = 0; i < m_layers.size(); ++i) {
-        if (m_layers.at(i).id == layerId) {
-            return i;
-        }
+        if (m_layers.at(i).id == layerId) return i;
     }
     return -1;
 }
@@ -3749,9 +3212,7 @@ int MainWindow::findLayerIndexById(const QUuid &layerId) const
 int MainWindow::findFirstVisibleLayerIndex() const
 {
     for (int i = m_layers.size() - 1; i >= 0; --i) {
-        if (m_layers.at(i).visible) {
-            return i;
-        }
+        if (m_layers.at(i).visible) return i;
     }
     return -1;
 }
@@ -3771,13 +3232,11 @@ double MainWindow::calculateFitScale() const
 
     const QSize areaSize = ui->imageScrollArea->contentsRect().size();
     const QMargins margins = ui->workspaceLayout->contentsMargins();
-
     const int availableWidth = qMax(1, areaSize.width() - margins.left() - margins.right() - 4);
     const int availableHeight = qMax(1, areaSize.height() - margins.top() - margins.bottom() - 4);
 
-    const double scaleX = static_cast<double>(availableWidth) / m_currentPixmap.width();
-    const double scaleY = static_cast<double>(availableHeight) / m_currentPixmap.height();
-    return qMin(scaleX, scaleY);
+    return qMin(static_cast<double>(availableWidth) / m_currentPixmap.width(),
+                static_cast<double>(availableHeight) / m_currentPixmap.height());
 }
 
 bool MainWindow::canScrollWorkspace() const
@@ -3790,9 +3249,7 @@ void MainWindow::onToggleSidebar()
 {
     m_isSidebarOpen = !m_isSidebarOpen;
 
-    const int currentWidth = ui->rightSidebarWidget->isVisible()
-                                 ? ui->rightSidebarWidget->width()
-                                 : 0;
+    const int currentWidth = ui->rightSidebarWidget->isVisible() ? ui->rightSidebarWidget->width() : 0;
     const int endWidth = m_isSidebarOpen ? targetSidebarWidth() : 0;
 
     if (m_isSidebarOpen) {
@@ -3810,16 +3267,14 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
 
-    if (m_isSidebarOpen && m_sidebarAnimation &&
-        m_sidebarAnimation->state() != QAbstractAnimation::Running) {
+    if (m_isSidebarOpen && m_sidebarAnimation && m_sidebarAnimation->state() != QAbstractAnimation::Running) {
         ui->rightSidebarWidget->setFixedWidth(targetSidebarWidth());
     }
 
     QTimer::singleShot(0, this, [this]() {
         if (!m_currentPixmap.isNull()) {
             m_baseScale = calculateFitScale();
-            const bool isAnimating = m_sidebarAnimation &&
-                                     m_sidebarAnimation->state() == QAbstractAnimation::Running;
+            const bool isAnimating = m_sidebarAnimation && m_sidebarAnimation->state() == QAbstractAnimation::Running;
             updateImageDisplay(!isAnimating);
         }
         updateSelectionOverlay();
@@ -3828,7 +3283,7 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
-    // 【攔截 0】圖層列前端兩條水平線拖曳把手：縮小跟隨鼠標 + 途中讓位與落地滑動動畫
+    // 圖層拖曳把手排序
     if (auto *handleWidget = qobject_cast<QWidget *>(watched)) {
         if (handleWidget->property("layerId").isValid()) {
             if (event->type() == QEvent::MouseButtonPress) {
@@ -3842,23 +3297,12 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 
                     const QUuid draggedId = QUuid::fromString(handleWidget->property("layerId").toString());
                     const int layerIdx = findLayerIndexById(draggedId);
-                    if (layerIdx < 0) {
-                        return false;
-                    }
+                    if (layerIdx < 0) return false;
 
                     m_isDraggingLayer = true;
                     m_draggedLayerId = draggedId;
-                    m_layerDragStartSnapshot.layers = m_layers;
-                    m_layerDragStartSnapshot.activeLayerIndex = m_activeLayerIndex;
-                    m_layerDragStartSnapshot.hasBackground = m_hasBackground;
-                    m_layerDragStartSnapshot.backgroundVisible = m_backgroundVisible;
-                    m_layerDragStartSnapshot.backgroundName = m_backgroundName;
-                    m_layerDragStartSnapshot.isBackgroundCustomName = m_isBackgroundCustomName;
-                    m_layerDragStartSnapshot.backgroundSize = m_backgroundSize;
-                    m_layerDragStartSnapshot.backgroundImage = m_backgroundImage;
-                    m_layerDragStartSnapshot.backgroundColor = m_canvasBackgroundColor;
+                    m_layerDragStartSnapshot = captureSnapshot();
 
-                    // 記錄所有圖層列元件與基準位置，避免動畫期間計算基準座標產生抖動
                     stopRowSlideAnimations();
                     m_dragRowWidgets.clear();
                     m_dragRowBaseRects.clear();
@@ -3867,28 +3311,16 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                     QFrame *sourceRow = qobject_cast<QFrame *>(handleWidget->parentWidget());
                     for (int k = 0; k < rowCount; ++k) {
                         QFrame *row = qobject_cast<QFrame *>(ui->layerListLayout->itemAt(k)->widget());
-                        // 背景列固定在最下方，不納入可拖動交換位置清單
-                        if (!row || !row->property("layerId").isValid()) {
-                            continue;
-                        }
-                        if (row == sourceRow) {
-                            fromVisualIdx = m_dragRowWidgets.size();
-                        }
+                        if (!row || !row->property("layerId").isValid()) continue;
+                        if (row == sourceRow) fromVisualIdx = m_dragRowWidgets.size();
                         m_dragRowWidgets.append(row);
                         m_dragRowBaseRects.append(row->geometry());
                     }
                     m_dragFromVisualIndex = fromVisualIdx;
 
-                    // 原圖層列轉為淡色虛線佔位狀態
                     if (sourceRow) {
-                        sourceRow->setStyleSheet(QStringLiteral(
-                            "QFrame {"
-                            "    background-color: #232326;"
-                            "    border: 1px dashed #66666e;"
-                            "    border-radius: 5px;"
-                            "}"));
+                        sourceRow->setStyleSheet(QStringLiteral("QFrame { background-color: #232326; border: 1px dashed #66666e; border-radius: 5px; }"));
                     }
-
                     handleWidget->setCursor(Qt::ClosedHandCursor);
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
@@ -3898,7 +3330,6 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 #endif
                     m_dragCursorInMainWindow = mapFromGlobal(globalPos);
 
-                    // 建立只顯示圖層名稱的浮動標籤，並以滑順動畫從原列尺寸縮小跟隨鼠標
                     if (m_dragScaleAnimation) {
                         m_dragScaleAnimation->stop();
                         m_dragScaleAnimation->deleteLater();
@@ -3914,16 +3345,8 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                     m_dragPreviewLabel->setAttribute(Qt::WA_TransparentForMouseEvents, true);
                     m_dragPreviewLabel->setAlignment(Qt::AlignCenter);
                     m_dragPreviewLabel->setStyleSheet(QStringLiteral(
-                        "QLabel {"
-                        "    background-color: rgba(74, 74, 82, 235);"
-                        "    color: #ffffff;"
-                        "    border: 1px solid #9e9ea8;"
-                        "    border-radius: 6px;"
-                        "    font-size: 11px;"
-                        "    font-weight: bold;"
-                        "    padding: 2px 8px;"
-                        "}"
-                        ));
+                        "QLabel { background-color: rgba(74, 74, 82, 235); color: #ffffff;"
+                        " border: 1px solid #9e9ea8; border-radius: 6px; font-size: 11px; font-weight: bold; padding: 2px 8px; }"));
 
                     const QSize startSize = sourceRow ? sourceRow->size() : QSize(140, 30);
                     const QFontMetrics fm(m_dragPreviewLabel->font());
@@ -3947,8 +3370,6 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                         }
                     });
                     m_dragScaleAnimation->start();
-
-                    // 初始化拖曳目標插入索引
                     m_dropTargetVisualIndex = fromVisualIdx;
 
                     mouseEvent->accept();
@@ -3967,8 +3388,6 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 
                     const QPoint posInContents = ui->layerScrollContents->mapFromGlobal(globalPos);
                     const int rowCount = m_dragRowBaseRects.size();
-
-                    // 依據固定基準格線判斷目前插入點，避免滑動動畫造成目標閃爍跳動
                     int newTargetIdx = rowCount;
                     for (int k = 0; k < rowCount; ++k) {
                         if (posInContents.y() < m_dragRowBaseRects.at(k).center().y()) {
@@ -3979,7 +3398,6 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 
                     if (newTargetIdx != m_dropTargetVisualIndex) {
                         m_dropTargetVisualIndex = newTargetIdx;
-
                         const int insertIdx = (m_dropTargetVisualIndex > m_dragFromVisualIndex)
                                                   ? (m_dropTargetVisualIndex - 1)
                                                   : m_dropTargetVisualIndex;
@@ -4005,15 +3423,12 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                     const int targetIdx = qBound(0, m_dropTargetVisualIndex, rowCount);
                     const int insertIdx = (targetIdx > m_dragFromVisualIndex) ? (targetIdx - 1) : targetIdx;
                     const int clampedInsertIdx = qBound(0, insertIdx, qMax(0, rowCount - 1));
-
-                    // 確保途中其餘圖層列皆滑動至最終讓位位置
                     animateLayerRowsForTarget(clampedInsertIdx);
 
                     QRect targetRectInMain;
                     if (clampedInsertIdx >= 0 && clampedInsertIdx < m_dragRowBaseRects.size()) {
                         const QRect localRect = m_dragRowBaseRects.at(clampedInsertIdx);
-                        const QPoint topLeftInMain = ui->layerScrollContents->mapTo(this, localRect.topLeft());
-                        targetRectInMain = QRect(topLeftInMain, localRect.size());
+                        targetRectInMain = QRect(ui->layerScrollContents->mapTo(this, localRect.topLeft()), localRect.size());
                     }
 
                     m_pendingDropTargetVisualIndex = targetIdx;
@@ -4043,7 +3458,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         }
     }
 
-    // 【攔截 0.35】旋轉角度輸入框按 Enter / Esc 時關閉彈出框
+    // 旋轉角度輸入框 Enter / Esc
     if (watched == m_angleInputSpin && m_angleInputSpin && event->type() == QEvent::KeyPress) {
         auto *keyEvent = static_cast<QKeyEvent *>(event);
         if (keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter || keyEvent->key() == Qt::Key_Escape) {
@@ -4053,12 +3468,11 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         }
     }
 
-    // 【攔截 0.4】選取元素邊框上方的「移動圖示」十字箭頭與「旋轉圖示」環狀箭頭互動
+    // 移動把手拖曳
     if (watched == m_moveHandleButton && m_moveHandleButton) {
         if (event->type() == QEvent::MouseButtonPress) {
             auto *mouseEvent = static_cast<QMouseEvent *>(event);
-            if (mouseEvent->button() == Qt::LeftButton &&
-                m_activeLayerIndex >= 0 && m_activeLayerIndex < m_layers.size()) {
+            if (mouseEvent->button() == Qt::LeftButton && m_activeLayerIndex >= 0 && m_activeLayerIndex < m_layers.size()) {
                 hideRotateAnglePopover();
                 m_isMovingElement = true;
                 m_elementMovedDuringPress = true;
@@ -4068,22 +3482,13 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                 m_elementDragStartGlobalPos = QPointF(mouseEvent->globalPos());
 #endif
                 m_elementDragStartOffset = m_layers.at(m_activeLayerIndex).offset;
-                m_elementEditStartSnapshot.layers = m_layers;
-                m_elementEditStartSnapshot.activeLayerIndex = m_activeLayerIndex;
-                m_elementEditStartSnapshot.hasBackground = m_hasBackground;
-                m_elementEditStartSnapshot.backgroundVisible = m_backgroundVisible;
-                m_elementEditStartSnapshot.backgroundName = m_backgroundName;
-                m_elementEditStartSnapshot.isBackgroundCustomName = m_isBackgroundCustomName;
-                m_elementEditStartSnapshot.backgroundSize = m_backgroundSize;
-                m_elementEditStartSnapshot.backgroundImage = m_backgroundImage;
-                m_elementEditStartSnapshot.backgroundColor = m_canvasBackgroundColor;
+                m_elementEditStartSnapshot = captureSnapshot();
                 mouseEvent->accept();
                 return true;
             }
         } else if (event->type() == QEvent::MouseMove) {
             auto *mouseEvent = static_cast<QMouseEvent *>(event);
-            if (m_isMovingElement && (mouseEvent->buttons() & Qt::LeftButton) &&
-                m_activeLayerIndex >= 0 && m_activeLayerIndex < m_layers.size()) {
+            if (m_isMovingElement && (mouseEvent->buttons() & Qt::LeftButton) && m_activeLayerIndex >= 0 && m_activeLayerIndex < m_layers.size()) {
                 const double effectiveScale = qMax(0.001, m_baseScale * m_zoomFactor);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
                 const QPointF deltaGlobal = mouseEvent->globalPosition() - m_elementDragStartGlobalPos;
@@ -4114,11 +3519,11 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         }
     }
 
+    // 旋轉把手拖曳或點擊
     if (watched == m_rotateHandleButton && m_rotateHandleButton) {
         if (event->type() == QEvent::MouseButtonPress) {
             auto *mouseEvent = static_cast<QMouseEvent *>(event);
-            if (mouseEvent->button() == Qt::LeftButton &&
-                m_activeLayerIndex >= 0 && m_activeLayerIndex < m_layers.size()) {
+            if (mouseEvent->button() == Qt::LeftButton && m_activeLayerIndex >= 0 && m_activeLayerIndex < m_layers.size()) {
                 m_isRotatingElement = true;
                 m_rotateMovedDuringPress = false;
                 m_rotateHandleButton->setCursor(Qt::ClosedHandCursor);
@@ -4136,26 +3541,15 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                 const QPointF globalPos = QPointF(mouseEvent->globalPos());
 #endif
                 m_rotatePressGlobalPos = globalPos;
-                m_elementDragStartAngleRad = std::atan2(
-                    globalPos.y() - m_elementRotateCenterGlobal.y(),
-                    globalPos.x() - m_elementRotateCenterGlobal.x());
+                m_elementDragStartAngleRad = std::atan2(globalPos.y() - m_elementRotateCenterGlobal.y(), globalPos.x() - m_elementRotateCenterGlobal.x());
                 m_elementDragStartRotation = m_layers.at(m_activeLayerIndex).rotation;
-                m_elementEditStartSnapshot.layers = m_layers;
-                m_elementEditStartSnapshot.activeLayerIndex = m_activeLayerIndex;
-                m_elementEditStartSnapshot.hasBackground = m_hasBackground;
-                m_elementEditStartSnapshot.backgroundVisible = m_backgroundVisible;
-                m_elementEditStartSnapshot.backgroundName = m_backgroundName;
-                m_elementEditStartSnapshot.isBackgroundCustomName = m_isBackgroundCustomName;
-                m_elementEditStartSnapshot.backgroundSize = m_backgroundSize;
-                m_elementEditStartSnapshot.backgroundImage = m_backgroundImage;
-                m_elementEditStartSnapshot.backgroundColor = m_canvasBackgroundColor;
+                m_elementEditStartSnapshot = captureSnapshot();
                 mouseEvent->accept();
                 return true;
             }
         } else if (event->type() == QEvent::MouseMove) {
             auto *mouseEvent = static_cast<QMouseEvent *>(event);
-            if (m_isRotatingElement && (mouseEvent->buttons() & Qt::LeftButton) &&
-                m_activeLayerIndex >= 0 && m_activeLayerIndex < m_layers.size()) {
+            if (m_isRotatingElement && (mouseEvent->buttons() & Qt::LeftButton) && m_activeLayerIndex >= 0 && m_activeLayerIndex < m_layers.size()) {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
                 const QPointF globalPos = mouseEvent->globalPosition();
 #else
@@ -4166,22 +3560,15 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                     hideRotateAnglePopover();
                 }
                 if (m_rotateMovedDuringPress) {
-                    const double currentRad = std::atan2(
-                        globalPos.y() - m_elementRotateCenterGlobal.y(),
-                        globalPos.x() - m_elementRotateCenterGlobal.x());
+                    const double currentRad = std::atan2(globalPos.y() - m_elementRotateCenterGlobal.y(), globalPos.x() - m_elementRotateCenterGlobal.x());
                     const double deltaDeg = qRadiansToDegrees(currentRad - m_elementDragStartAngleRad);
                     double rawNextRot = std::fmod(m_elementDragStartRotation + deltaDeg, 360.0);
-                    if (rawNextRot < 0.0) {
-                        rawNextRot += 360.0;
-                    }
+                    if (rawNextRot < 0.0) rawNextRot += 360.0;
 
                     const double baseAngle = m_layers.at(m_activeLayerIndex).rotationBase;
                     double relAngle = std::fmod(rawNextRot - baseAngle, 360.0);
-                    if (relAngle < 0.0) {
-                        relAngle += 360.0;
-                    }
+                    if (relAngle < 0.0) relAngle += 360.0;
 
-                    // 檢查是否靠近特殊角（0, 45, 90, 135, 180, 225, 270, 315, 360）
                     static constexpr double kSpecialAngles[] = {0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0, 360.0};
                     constexpr double kSnapDegThreshold = 3.5;
                     bool snappedSpecial = false;
@@ -4201,9 +3588,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                     if (snappedSpecial) {
                         displayAngle = snappedRel;
                         nextRot = std::fmod(baseAngle + snappedRel, 360.0);
-                        if (nextRot < 0.0) {
-                            nextRot += 360.0;
-                        }
+                        if (nextRot < 0.0) nextRot += 360.0;
                     }
 
                     m_layers[m_activeLayerIndex].rotation = nextRot;
@@ -4211,28 +3596,17 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                     updateImageDisplay(false);
                     updateElementInfoPanel();
 
-                    const QString angleStr = snappedSpecial
-                                                 ? QStringLiteral("%1°").arg(qRound(displayAngle))
-                                                 : QStringLiteral("%1°").arg(displayAngle, 0, 'f', 1);
-
+                    const QString angleStr = snappedSpecial ? QStringLiteral("%1°").arg(qRound(displayAngle)) : QStringLiteral("%1°").arg(displayAngle, 0, 'f', 1);
                     if (m_rotateAngleBadge) {
                         m_rotateAngleBadge->setText(angleStr);
                         m_rotateAngleBadge->setStyleSheet(snappedSpecial
-                                                              ? QStringLiteral(
-                                                                    "QLabel { background-color: rgba(30, 30, 34, 240); color: #ffffff;"
-                                                                    " border: 1px solid #ff3b30; border-radius: 5px; padding: 2px 7px;"
-                                                                    " font-size: 11px; font-weight: bold; }")
-                                                              : QStringLiteral(
-                                                                    "QLabel { background-color: rgba(30, 30, 34, 240); color: #ffffff;"
-                                                                    " border: 1px solid #2f80ed; border-radius: 5px; padding: 2px 7px;"
-                                                                    " font-size: 11px; font-weight: bold; }"));
+                                                              ? QStringLiteral("QLabel { background-color: rgba(30, 30, 34, 240); color: #ffffff; border: 1px solid #ff3b30; border-radius: 5px; padding: 2px 7px; font-size: 11px; font-weight: bold; }")
+                                                              : QStringLiteral("QLabel { background-color: rgba(30, 30, 34, 240); color: #ffffff; border: 1px solid #2f80ed; border-radius: 5px; padding: 2px 7px; font-size: 11px; font-weight: bold; }"));
                         m_rotateAngleBadge->adjustSize();
                         const QPoint btnCenter = m_elementHandlesBar->mapTo(ui->imageLabel, m_rotateHandleButton->geometry().center());
                         const QPoint btnTop = m_elementHandlesBar->mapTo(ui->imageLabel, m_rotateHandleButton->geometry().topLeft());
-                        const int bx = qBound(0, btnCenter.x() - m_rotateAngleBadge->width() / 2,
-                                              qMax(0, ui->imageLabel->width() - m_rotateAngleBadge->width()));
-                        const int by = qBound(0, btnTop.y() - m_rotateAngleBadge->height() - 6,
-                                              qMax(0, ui->imageLabel->height() - m_rotateAngleBadge->height()));
+                        const int bx = qBound(0, btnCenter.x() - m_rotateAngleBadge->width() / 2, qMax(0, ui->imageLabel->width() - m_rotateAngleBadge->width()));
+                        const int by = qBound(0, btnTop.y() - m_rotateAngleBadge->height() - 6, qMax(0, ui->imageLabel->height() - m_rotateAngleBadge->height()));
                         m_rotateAngleBadge->move(bx, by);
                         m_rotateAngleBadge->show();
                         m_rotateAngleBadge->raise();
@@ -4273,7 +3647,6 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                     updateImageDisplay(true);
                     updateActionStates();
                 } else {
-                    // 單純按一下旋轉按鈕：於上方顯示目前角度輸入框與「更新基準角度」按鈕
                     if (m_rotatePopover && m_rotatePopover->isVisible()) {
                         hideRotateAnglePopover();
                     } else {
@@ -4287,25 +3660,11 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         }
     }
 
-    // 【攔截 0.5】點擊或按住拖曳影像工作區：空白無背景時跳出新增背景，否則選取元素並可直接拖曳移動（附對齊參考線）
+    // 工作區點選與拖曳移動
     if (watched == ui->imageLabel || watched == ui->imageScrollArea->viewport()) {
         if (event->type() == QEvent::MouseButtonPress && watched == ui->imageLabel) {
             auto *mouseEvent = static_cast<QMouseEvent *>(event);
             if (mouseEvent->button() == Qt::LeftButton && !(m_layers.isEmpty() && !m_hasBackground) && !m_currentPixmap.isNull()) {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-                const QPointF clickLabelPos = mouseEvent->position();
-#else
-                const QPointF clickLabelPos = mouseEvent->localPos();
-#endif
-                if (m_workspacePivotOverlay && m_workspacePivotOverlay->isVisible()) {
-                    QPointF clickedPivot;
-                    if (m_workspacePivotOverlay->hitTest(clickLabelPos, &clickedPivot) >= 0) {
-                        setActiveLayerPivot(clickedPivot);
-                        mouseEvent->accept();
-                        return true;
-                    }
-                }
-                hideRotateAnglePopover();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
                 const QPointF labelPos = mouseEvent->position();
                 const QPointF globalPos = mouseEvent->globalPosition();
@@ -4313,6 +3672,15 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                 const QPointF labelPos = mouseEvent->localPos();
                 const QPointF globalPos = QPointF(mouseEvent->globalPos());
 #endif
+                if (m_workspacePivotOverlay && m_workspacePivotOverlay->isVisible()) {
+                    QPointF clickedPivot;
+                    if (m_workspacePivotOverlay->hitTest(labelPos, &clickedPivot) >= 0) {
+                        setActiveLayerPivot(clickedPivot);
+                        mouseEvent->accept();
+                        return true;
+                    }
+                }
+                hideRotateAnglePopover();
                 const int hitIdx = hitTestLayerAtLabelPos(labelPos);
                 if (hitIdx != m_activeLayerIndex) {
                     m_activeLayerIndex = hitIdx;
@@ -4325,23 +3693,14 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                     m_elementMovedDuringPress = false;
                     m_elementDragStartGlobalPos = globalPos;
                     m_elementDragStartOffset = m_layers.at(hitIdx).offset;
-                    m_elementEditStartSnapshot.layers = m_layers;
-                    m_elementEditStartSnapshot.activeLayerIndex = m_activeLayerIndex;
-                    m_elementEditStartSnapshot.hasBackground = m_hasBackground;
-                    m_elementEditStartSnapshot.backgroundVisible = m_backgroundVisible;
-                    m_elementEditStartSnapshot.backgroundName = m_backgroundName;
-                    m_elementEditStartSnapshot.isBackgroundCustomName = m_isBackgroundCustomName;
-                    m_elementEditStartSnapshot.backgroundSize = m_backgroundSize;
-                    m_elementEditStartSnapshot.backgroundImage = m_backgroundImage;
-                    m_elementEditStartSnapshot.backgroundColor = m_canvasBackgroundColor;
+                    m_elementEditStartSnapshot = captureSnapshot();
                 }
                 mouseEvent->accept();
                 return true;
             }
         } else if (event->type() == QEvent::MouseMove && watched == ui->imageLabel) {
             auto *mouseEvent = static_cast<QMouseEvent *>(event);
-            if (m_isMovingElement && (mouseEvent->buttons() & Qt::LeftButton) &&
-                m_activeLayerIndex >= 0 && m_activeLayerIndex < m_layers.size()) {
+            if (m_isMovingElement && (mouseEvent->buttons() & Qt::LeftButton) && m_activeLayerIndex >= 0 && m_activeLayerIndex < m_layers.size()) {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
                 const QPointF globalPos = mouseEvent->globalPosition();
 #else
@@ -4353,8 +3712,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                 }
                 if (m_elementMovedDuringPress) {
                     const double effectiveScale = qMax(0.001, m_baseScale * m_zoomFactor);
-                    const QPointF deltaGlobal = globalPos - m_elementDragStartGlobalPos;
-                    applyElementMoveWithSnap(m_elementDragStartOffset + deltaGlobal / effectiveScale);
+                    applyElementMoveWithSnap(m_elementDragStartOffset + (globalPos - m_elementDragStartGlobalPos) / effectiveScale);
                 }
                 mouseEvent->accept();
                 return true;
@@ -4389,28 +3747,24 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         }
     }
 
-    // 【攔截 1】影像工作區尺寸變動：同步調整拖曳遮罩大小並動態重算 100% 最佳比例
+    // 工作區縮放與邊框更新
     if (watched == ui->imageScrollArea && event->type() == QEvent::Resize) {
-        if (m_dropOverlayLabel) {
-            m_dropOverlayLabel->setGeometry(ui->imageScrollArea->rect());
-        }
+        if (m_dropOverlayLabel) m_dropOverlayLabel->setGeometry(ui->imageScrollArea->rect());
         updateCursorCoordPosition();
         if (!m_currentPixmap.isNull()) {
             m_baseScale = calculateFitScale();
-            const bool isAnimating = m_sidebarAnimation &&
-                                     m_sidebarAnimation->state() == QAbstractAnimation::Running;
+            const bool isAnimating = m_sidebarAnimation && m_sidebarAnimation->state() == QAbstractAnimation::Running;
             updateImageDisplay(!isAnimating);
         }
         return false;
     }
 
-    // 【攔截 1.5】imageLabel 真正完成排版縮放後重新同步選取邊框，避免使用到舊尺寸導致邊框偏移
     if (watched == ui->imageLabel && event->type() == QEvent::Resize) {
         updateSelectionOverlay();
         return false;
     }
 
-    // 【攔截 1.6】主要工作區鼠標座標指示（離開主要工作區時不計算並重置顯示）
+    // 游標座標顯示
     if (watched == ui->imageLabel && event->type() == QEvent::MouseMove) {
         if (m_cursorCoordLabel && !m_currentPixmap.isNull() && !m_displayedImageSize.isEmpty()) {
             auto *mouseEvent = static_cast<QMouseEvent *>(event);
@@ -4419,26 +3773,17 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 #else
             const QPointF labelPos = mouseEvent->localPos();
 #endif
-            const double effectiveScale = qMax(0.001, m_baseScale * m_zoomFactor);
-            const double scaleX = (m_currentPixmap.width() > 0)
-                                      ? static_cast<double>(m_displayedImageSize.width()) / m_currentPixmap.width()
-                                      : effectiveScale;
-            const double scaleY = (m_currentPixmap.height() > 0)
-                                      ? static_cast<double>(m_displayedImageSize.height()) / m_currentPixmap.height()
-                                      : effectiveScale;
+            const double scaleX = static_cast<double>(m_displayedImageSize.width()) / m_currentPixmap.width();
+            const double scaleY = static_cast<double>(m_displayedImageSize.height()) / m_currentPixmap.height();
             const double pixmapOffsetX = (ui->imageLabel->width() - m_displayedImageSize.width()) / 2.0;
             const double pixmapOffsetY = (ui->imageLabel->height() - m_displayedImageSize.height()) / 2.0;
 
-            const QPointF canvasPos(
-                (labelPos.x() - pixmapOffsetX) / scaleX + m_canvasOrigin.x(),
-                (labelPos.y() - pixmapOffsetY) / scaleY + m_canvasOrigin.y());
+            const QPointF canvasPos((labelPos.x() - pixmapOffsetX) / scaleX + m_canvasOrigin.x(),
+                                    (labelPos.y() - pixmapOffsetY) / scaleY + m_canvasOrigin.y());
             const QRectF refRect = backgroundContentRect();
-            const QPointF displayPos = (refRect.isValid() && !refRect.isEmpty())
-                                           ? (canvasPos - refRect.topLeft())
-                                           : canvasPos;
+            const QPointF displayPos = (refRect.isValid() && !refRect.isEmpty()) ? (canvasPos - refRect.topLeft()) : canvasPos;
 
-            m_cursorCoordLabel->setText(
-                QStringLiteral("X: %1, Y: %2").arg(qRound(displayPos.x())).arg(qRound(displayPos.y())));
+            m_cursorCoordLabel->setText(QStringLiteral("X: %1, Y: %2").arg(qRound(displayPos.x())).arg(qRound(displayPos.y())));
             updateCursorCoordPosition();
         }
     } else if ((watched == ui->imageLabel || watched == ui->imageScrollArea->viewport() || watched == ui->imageScrollArea) &&
@@ -4449,27 +3794,20 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         }
     }
 
-    // 【攔截 2】右側導覽預覽縮圖的尺寸變更與滑鼠點擊／拖曳紅框互動
+    // 導覽縮圖互動
     if (watched == ui->navigatorPreviewLabel) {
         if (event->type() == QEvent::Resize) {
             if (!m_currentPixmap.isNull()) {
-                const bool isAnimating = m_sidebarAnimation &&
-                                         m_sidebarAnimation->state() == QAbstractAnimation::Running;
+                const bool isAnimating = m_sidebarAnimation && m_sidebarAnimation->state() == QAbstractAnimation::Running;
                 scheduleNavigatorUpdate(!isAnimating);
             }
             return false;
         }
-
         if (event->type() == QEvent::Leave) {
-            if (!m_isDraggingNavigator) {
-                ui->navigatorPreviewLabel->unsetCursor();
-            }
+            if (!m_isDraggingNavigator) ui->navigatorPreviewLabel->unsetCursor();
             return false;
         }
-
-        if (event->type() == QEvent::MouseButtonPress ||
-            event->type() == QEvent::MouseMove ||
-            event->type() == QEvent::MouseButtonRelease) {
+        if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseMove || event->type() == QEvent::MouseButtonRelease) {
             auto *mouseEvent = static_cast<QMouseEvent *>(event);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
             const QPointF localPos = mouseEvent->position();
@@ -4486,11 +3824,8 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                     if (!m_navMappedViewportRect.adjusted(-4.0, -4.0, 4.0, 4.0).contains(canvasPos)) {
                         const double contentX = m_navUnionRect.left() + (canvasPos.x() - m_navOrigin.x()) / m_navScale;
                         const double contentY = m_navUnionRect.top() + (canvasPos.y() - m_navOrigin.y()) / m_navScale;
-
-                        const int targetH = hBar->value() + qRound(contentX - m_navViewportContentRect.center().x());
-                        const int targetV = vBar->value() + qRound(contentY - m_navViewportContentRect.center().y());
-                        hBar->setValue(targetH);
-                        vBar->setValue(targetV);
+                        hBar->setValue(hBar->value() + qRound(contentX - m_navViewportContentRect.center().x()));
+                        vBar->setValue(vBar->value() + qRound(contentY - m_navViewportContentRect.center().y()));
                     }
 
                     m_isDraggingNavigator = true;
@@ -4507,7 +3842,6 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                         const QPointF deltaCanvas = canvasPos - m_navDragStartPos;
                         QScrollBar *hBar = ui->imageScrollArea->horizontalScrollBar();
                         QScrollBar *vBar = ui->imageScrollArea->verticalScrollBar();
-
                         hBar->setValue(m_navDragStartScroll.x() + qRound(deltaCanvas.x() / m_navDragScale));
                         vBar->setValue(m_navDragStartScroll.y() + qRound(deltaCanvas.y() / m_navDragScale));
                     }
@@ -4528,7 +3862,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         }
     }
 
-    // 【攔截 3】在影像工作區按住 Ctrl + 滑鼠滾輪進行縮放
+    // Ctrl + 滑鼠滾輪縮放
     if (watched == ui->imageScrollArea->viewport() && event->type() == QEvent::Wheel) {
         auto *wheelEvent = static_cast<QWheelEvent *>(event);
         if (wheelEvent->modifiers().testFlag(Qt::ControlModifier)) {
@@ -4536,11 +3870,8 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                 const int angleY = wheelEvent->angleDelta().y();
                 if (angleY != 0) {
                     int steps = angleY / 120;
-                    if (steps == 0) {
-                        steps = (angleY > 0) ? 1 : -1;
-                    }
-                    const int newValue = ui->zoomSlider->value() + steps * ui->zoomSlider->singleStep();
-                    ui->zoomSlider->setValue(newValue);
+                    if (steps == 0) steps = (angleY > 0) ? 1 : -1;
+                    ui->zoomSlider->setValue(ui->zoomSlider->value() + steps * ui->zoomSlider->singleStep());
                 }
             }
             wheelEvent->accept();
@@ -4553,59 +3884,36 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 
 void MainWindow::onOpenImage()
 {
-    const QString startDir = m_currentFilePath.isEmpty()
-    ? QDir::homePath()
-    : QFileInfo(m_currentFilePath).absolutePath();
-
+    const QString startDir = m_currentFilePath.isEmpty() ? QDir::homePath() : QFileInfo(m_currentFilePath).absolutePath();
     const QString filePath = QFileDialog::getOpenFileName(
         this,
         localizedText(QStringLiteral("開啟影像"), QStringLiteral("Open Image")),
         startDir,
-        localizedText(
-            QStringLiteral("影像檔案 (*.png *.jpg *.jpeg *.bmp *.tif *.tiff);;所有檔案 (*.*)"),
-            QStringLiteral("Image Files (*.png *.jpg *.jpeg *.bmp *.tif *.tiff);;All Files (*.*)"))
-        );
-
-    if (!filePath.isEmpty()) {
-        // 開啟檔案按鈕與拖曳檔案效果一致，皆新增圖片圖層
-        addImageLayerFromPath(filePath);
-    }
+        localizedText(QStringLiteral("影像檔案 (*.png *.jpg *.jpeg *.bmp *.tif *.tiff);;所有檔案 (*.*)"),
+                      QStringLiteral("Image Files (*.png *.jpg *.jpeg *.bmp *.tif *.tiff);;All Files (*.*)")));
+    if (!filePath.isEmpty()) addImageLayerFromPath(filePath);
 }
 
 void MainWindow::onSaveImage()
 {
-    if (m_currentImage.isNull()) {
-        return;
-    }
-
+    if (m_currentImage.isNull()) return;
     if (m_currentFilePath.isEmpty()) {
         onSaveImageAs();
         return;
     }
-
     saveImageToPath(m_currentFilePath);
 }
 
 void MainWindow::onSaveImageAs()
 {
-    if (m_currentImage.isNull()) {
-        return;
-    }
-
-    const QString defaultPath = m_currentFilePath.isEmpty()
-                                    ? QDir::homePath() + "/untitled.png"
-                                    : m_currentFilePath;
-
+    if (m_currentImage.isNull()) return;
+    const QString defaultPath = m_currentFilePath.isEmpty() ? (QDir::homePath() + QStringLiteral("/untitled.png")) : m_currentFilePath;
     const QString filePath = QFileDialog::getSaveFileName(
         this,
         localizedText(QStringLiteral("另存影像"), QStringLiteral("Save Image As")),
         defaultPath,
-        QStringLiteral("PNG Image (*.png);;JPEG Image (*.jpg *.jpeg);;BMP Image (*.bmp)")
-        );
-
-    if (filePath.isEmpty()) {
-        return;
-    }
+        QStringLiteral("PNG Image (*.png);;JPEG Image (*.jpg *.jpeg);;BMP Image (*.bmp)"));
+    if (filePath.isEmpty()) return;
 
     if (saveImageToPath(filePath)) {
         m_currentFilePath = filePath;
@@ -4616,8 +3924,7 @@ void MainWindow::onSaveImageAs()
 bool MainWindow::saveImageToPath(const QString &filePath)
 {
     QImage imageToSave = m_currentImage;
-    if (m_hasBackground && m_backgroundSize.isValid() && !m_backgroundSize.isEmpty() &&
-        imageToSave.size() != m_backgroundSize) {
+    if (m_hasBackground && m_backgroundSize.isValid() && !m_backgroundSize.isEmpty() && imageToSave.size() != m_backgroundSize) {
         imageToSave = imageToSave.copy(QRect(QPoint(0, 0), m_backgroundSize));
     }
 
@@ -4625,27 +3932,18 @@ bool MainWindow::saveImageToPath(const QString &filePath)
         QMessageBox::warning(
             this,
             localizedText(QStringLiteral("儲存失敗"), QStringLiteral("Save Failed")),
-            localizedText(
-                QStringLiteral("無法儲存影像至：\n%1"),
-                QStringLiteral("Failed to save image to:\n%1")).arg(filePath)
-            );
+            localizedText(QStringLiteral("無法儲存影像至：\n%1"), QStringLiteral("Failed to save image to:\n%1")).arg(filePath));
         return false;
     }
 
-    ui->statusbar->showMessage(
-        localizedText(QStringLiteral("已儲存：%1"), QStringLiteral("Saved: %1"))
-            .arg(QFileInfo(filePath).fileName()),
-        5000
-        );
+    ui->statusbar->showMessage(localizedText(QStringLiteral("已儲存：%1"), QStringLiteral("Saved: %1")).arg(QFileInfo(filePath).fileName()), 5000);
     return true;
 }
 
 void MainWindow::onResetImage()
 {
     finalizePendingLayerDrop();
-    if (m_originalImage.isNull()) {
-        return;
-    }
+    if (m_originalImage.isNull()) return;
 
     pushUndoSnapshot();
     m_redoStack.clear();
@@ -4679,63 +3977,28 @@ void MainWindow::onResetImage()
     updateActionStates();
 
     ui->statusbar->showMessage(
-        localizedText(
-            QStringLiteral("已還原為原始影像與最佳顯示比例 (100%)"),
-            QStringLiteral("Restored original image and fit zoom (100%)")),
-        3000
-        );
+        localizedText(QStringLiteral("已還原為原始影像與最佳顯示比例 (100%)"), QStringLiteral("Restored original image and fit zoom (100%)")),
+        3000);
 }
 
 void MainWindow::onUndo()
 {
     finalizePendingLayerDrop();
-    if (m_undoStack.isEmpty()) {
-        return;
-    }
+    if (m_undoStack.isEmpty()) return;
 
-    CanvasSnapshot currentSnapshot;
-    currentSnapshot.layers = m_layers;
-    currentSnapshot.activeLayerIndex = m_activeLayerIndex;
-    currentSnapshot.hasBackground = m_hasBackground;
-    currentSnapshot.backgroundVisible = m_backgroundVisible;
-    currentSnapshot.backgroundName = m_backgroundName;
-    currentSnapshot.isBackgroundCustomName = m_isBackgroundCustomName;
-    currentSnapshot.backgroundSize = m_backgroundSize;
-    currentSnapshot.backgroundImage = m_backgroundImage;
-    currentSnapshot.backgroundColor = m_canvasBackgroundColor;
-    m_redoStack.push(currentSnapshot);
-
+    m_redoStack.push(captureSnapshot());
     restoreSnapshot(m_undoStack.pop());
-    ui->statusbar->showMessage(
-        localizedText(QStringLiteral("已復原操作"), QStringLiteral("Undone")),
-        3000
-        );
+    ui->statusbar->showMessage(localizedText(QStringLiteral("已復原操作"), QStringLiteral("Undone")), 3000);
 }
 
 void MainWindow::onRedo()
 {
     finalizePendingLayerDrop();
-    if (m_redoStack.isEmpty()) {
-        return;
-    }
+    if (m_redoStack.isEmpty()) return;
 
-    CanvasSnapshot currentSnapshot;
-    currentSnapshot.layers = m_layers;
-    currentSnapshot.activeLayerIndex = m_activeLayerIndex;
-    currentSnapshot.hasBackground = m_hasBackground;
-    currentSnapshot.backgroundVisible = m_backgroundVisible;
-    currentSnapshot.backgroundName = m_backgroundName;
-    currentSnapshot.isBackgroundCustomName = m_isBackgroundCustomName;
-    currentSnapshot.backgroundSize = m_backgroundSize;
-    currentSnapshot.backgroundImage = m_backgroundImage;
-    currentSnapshot.backgroundColor = m_canvasBackgroundColor;
-    m_undoStack.push(currentSnapshot);
-
+    m_undoStack.push(captureSnapshot());
     restoreSnapshot(m_redoStack.pop());
-    ui->statusbar->showMessage(
-        localizedText(QStringLiteral("已重做操作"), QStringLiteral("Redone")),
-        3000
-        );
+    ui->statusbar->showMessage(localizedText(QStringLiteral("已重做操作"), QStringLiteral("Redone")), 3000);
 }
 
 void MainWindow::onZoomSliderChanged(int value)
@@ -4747,33 +4010,22 @@ void MainWindow::onZoomSliderChanged(int value)
 
 void MainWindow::onResetZoom()
 {
-    if (m_currentPixmap.isNull()) {
-        return;
-    }
+    if (m_currentPixmap.isNull()) return;
 
     m_baseScale = calculateFitScale();
     resetZoom();
     updateImageDisplay(true);
-    ui->statusbar->showMessage(
-        localizedText(QStringLiteral("縮放比例已重置為 100%"), QStringLiteral("Zoom reset to 100%")),
-        3000
-        );
+    ui->statusbar->showMessage(localizedText(QStringLiteral("縮放比例已重置為 100%"), QStringLiteral("Zoom reset to 100%")), 3000);
 }
 
 void MainWindow::applyProcessedImage(const QImage &newImage)
 {
-    if (newImage.isNull()) {
-        return;
-    }
+    if (newImage.isNull()) return;
 
-    // 停用檢視的圖層不可編輯，僅能套用至已選取且開啟檢視的作用中圖層
     if (!m_layers.isEmpty()) {
-        if (m_activeLayerIndex < 0 || m_activeLayerIndex >= m_layers.size() ||
-            !m_layers.at(m_activeLayerIndex).visible) {
+        if (m_activeLayerIndex < 0 || m_activeLayerIndex >= m_layers.size() || !m_layers.at(m_activeLayerIndex).visible) {
             ui->statusbar->showMessage(
-                localizedText(
-                    QStringLiteral("請先選取一個已開啟檢視的圖層再進行編輯"),
-                    QStringLiteral("Please select a visible layer before editing")),
+                localizedText(QStringLiteral("請先選取一個已開啟檢視的圖層再進行編輯"), QStringLiteral("Please select a visible layer before editing")),
                 3000);
             return;
         }
@@ -4796,12 +4048,13 @@ void MainWindow::applyProcessedImage(const QImage &newImage)
         m_activeLayerIndex = 0;
     } else {
         m_layers[m_activeLayerIndex].image = converted;
+        m_layers[m_activeLayerIndex].sourceImage = converted;
+        m_layers[m_activeLayerIndex].cropRect = converted.rect();
     }
 
     composeAndRefresh();
     rebuildLayerListUI();
     m_baseScale = calculateFitScale();
-
     updateImageDisplay(true);
     updateActionStates();
 }
@@ -4816,9 +4069,7 @@ void MainWindow::resetZoom()
 
 void MainWindow::updateImageDisplay(bool smooth)
 {
-    if (m_currentPixmap.isNull()) {
-        return;
-    }
+    if (m_currentPixmap.isNull()) return;
 
     ui->imageLabel->setText(QString());
     ui->imageLabel->unsetCursor();
@@ -4831,15 +4082,15 @@ void MainWindow::updateImageDisplay(bool smooth)
         targetWidth,
         targetHeight,
         Qt::KeepAspectRatio,
-        smooth ? Qt::SmoothTransformation : Qt::FastTransformation
-        );
+        smooth ? Qt::SmoothTransformation : Qt::FastTransformation);
+
     if (m_hasBackground && m_backgroundImage.isNull() && scaledPixmap.width() > 1 && scaledPixmap.height() > 1) {
-        // 僅於純色／透明矩形背景的預覽畫面描繪邊框線（不規則或圓形圖片背景不加方框，且不影響儲存成品）
         QPainter borderPainter(&scaledPixmap);
         borderPainter.setPen(QPen(QColor(135, 135, 145), 1));
         borderPainter.setBrush(Qt::NoBrush);
         borderPainter.drawRect(0, 0, scaledPixmap.width() - 1, scaledPixmap.height() - 1);
     }
+
     m_displayedImageSize = scaledPixmap.size();
     ui->imageLabel->setPixmap(scaledPixmap);
 
@@ -4855,12 +4106,7 @@ void MainWindow::refreshNavigatorSourcePixmap()
     }
 
     if (m_currentPixmap.width() > 512 || m_currentPixmap.height() > 512) {
-        m_navigatorSourcePixmap = m_currentPixmap.scaled(
-            512,
-            512,
-            Qt::KeepAspectRatio,
-            Qt::SmoothTransformation
-            );
+        m_navigatorSourcePixmap = m_currentPixmap.scaled(512, 512, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     } else {
         m_navigatorSourcePixmap = m_currentPixmap;
     }
@@ -4869,9 +4115,7 @@ void MainWindow::refreshNavigatorSourcePixmap()
 void MainWindow::scheduleNavigatorUpdate(bool smooth)
 {
     m_navigatorSmoothPending = m_navigatorSmoothPending || smooth;
-    if (m_navigatorUpdatePending) {
-        return;
-    }
+    if (m_navigatorUpdatePending) return;
 
     m_navigatorUpdatePending = true;
     QTimer::singleShot(0, this, [this]() {
@@ -4888,12 +4132,8 @@ void MainWindow::updateNavigatorCursor(const QPointF &canvasPos)
         ui->navigatorPreviewLabel->unsetCursor();
         return;
     }
-
-    if (m_navMappedViewportRect.adjusted(-4.0, -4.0, 4.0, 4.0).contains(canvasPos)) {
-        ui->navigatorPreviewLabel->setCursor(Qt::OpenHandCursor);
-    } else {
-        ui->navigatorPreviewLabel->setCursor(Qt::PointingHandCursor);
-    }
+    ui->navigatorPreviewLabel->setCursor(
+        m_navMappedViewportRect.adjusted(-4.0, -4.0, 4.0, 4.0).contains(canvasPos) ? Qt::OpenHandCursor : Qt::PointingHandCursor);
 }
 
 void MainWindow::updateNavigatorPreview(bool smooth)
@@ -4904,82 +4144,47 @@ void MainWindow::updateNavigatorPreview(bool smooth)
         m_isDraggingNavigator = false;
         ui->navigatorPreviewLabel->unsetCursor();
         ui->navigatorPreviewLabel->setPixmap(QPixmap());
-        ui->navigatorPreviewLabel->setText(localizedText(
-            QStringLiteral("尚無影像"),
-            QStringLiteral("No Image")));
+        ui->navigatorPreviewLabel->setText(localizedText(QStringLiteral("尚無影像"), QStringLiteral("No Image")));
         return;
     }
 
-    if (!ui->rightSidebarWidget->isVisible()) {
-        return;
-    }
+    if (!ui->rightSidebarWidget->isVisible()) return;
 
     const QSize canvasSize = ui->navigatorPreviewLabel->contentsRect().size();
-    if (canvasSize.width() <= 16 || canvasSize.height() <= 16) {
-        return;
-    }
+    if (canvasSize.width() <= 16 || canvasSize.height() <= 16) return;
 
     QWidget *viewport = ui->imageScrollArea->viewport();
     QWidget *contents = ui->scrollAreaWidgetContents;
-    if (!viewport || !contents || viewport->width() <= 0 || viewport->height() <= 0) {
-        return;
-    }
+    if (!viewport || !contents || viewport->width() <= 0 || viewport->height() <= 0) return;
 
     const QPoint viewportTopLeft = contents->mapFrom(viewport, QPoint(0, 0));
-    const QRectF viewportRect(
-        viewportTopLeft.x(),
-        viewportTopLeft.y(),
-        viewport->width(),
-        viewport->height()
-        );
+    const QRectF viewportRect(viewportTopLeft.x(), viewportTopLeft.y(), viewport->width(), viewport->height());
 
     const QPoint labelTopLeft = ui->imageLabel->mapTo(contents, QPoint(0, 0));
     const double pixmapOffsetX = (ui->imageLabel->width() - m_displayedImageSize.width()) / 2.0;
     const double pixmapOffsetY = (ui->imageLabel->height() - m_displayedImageSize.height()) / 2.0;
-
-    const QRectF imageRect(
-        labelTopLeft.x() + pixmapOffsetX,
-        labelTopLeft.y() + pixmapOffsetY,
-        m_displayedImageSize.width(),
-        m_displayedImageSize.height()
-        );
+    const QRectF imageRect(labelTopLeft.x() + pixmapOffsetX, labelTopLeft.y() + pixmapOffsetY,
+                           m_displayedImageSize.width(), m_displayedImageSize.height());
 
     const QRectF unionRect = imageRect.united(viewportRect);
-    if (unionRect.width() <= 0.0 || unionRect.height() <= 0.0) {
-        return;
-    }
+    if (unionRect.width() <= 0.0 || unionRect.height() <= 0.0) return;
 
     const qreal dpr = ui->navigatorPreviewLabel->devicePixelRatioF();
-    QPixmap canvas(
-        qMax(1, qRound(canvasSize.width() * dpr)),
-        qMax(1, qRound(canvasSize.height() * dpr))
-        );
+    QPixmap canvas(qMax(1, qRound(canvasSize.width() * dpr)), qMax(1, qRound(canvasSize.height() * dpr)));
     canvas.setDevicePixelRatio(dpr);
     canvas.fill(Qt::transparent);
 
     const double padding = 6.0;
-    const QRectF innerRect(
-        padding,
-        padding,
-        qMax(1.0, canvasSize.width() - padding * 2.0),
-        qMax(1.0, canvasSize.height() - padding * 2.0)
-        );
-
-    const double scale = qMin(
-        innerRect.width() / unionRect.width(),
-        innerRect.height() / unionRect.height()
-        );
-
+    const QRectF innerRect(padding, padding, qMax(1.0, canvasSize.width() - padding * 2.0), qMax(1.0, canvasSize.height() - padding * 2.0));
+    const double scale = qMin(innerRect.width() / unionRect.width(), innerRect.height() / unionRect.height());
     const double originX = innerRect.left() + (innerRect.width() - unionRect.width() * scale) / 2.0;
     const double originY = innerRect.top() + (innerRect.height() - unionRect.height() * scale) / 2.0;
 
     auto mapToCanvas = [&](const QRectF &rect) -> QRectF {
-        return QRectF(
-            originX + (rect.left() - unionRect.left()) * scale,
-            originY + (rect.top() - unionRect.top()) * scale,
-            rect.width() * scale,
-            rect.height() * scale
-            );
+        return QRectF(originX + (rect.left() - unionRect.left()) * scale,
+                      originY + (rect.top() - unionRect.top()) * scale,
+                      rect.width() * scale,
+                      rect.height() * scale);
     };
 
     const QRectF mappedImageRect = mapToCanvas(imageRect);
@@ -4994,12 +4199,7 @@ void MainWindow::updateNavigatorPreview(bool smooth)
     QPainter painter(&canvas);
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setRenderHint(QPainter::SmoothPixmapTransform, smooth);
-
-    painter.drawPixmap(
-        mappedImageRect,
-        m_navigatorSourcePixmap,
-        QRectF(m_navigatorSourcePixmap.rect())
-        );
+    painter.drawPixmap(mappedImageRect, m_navigatorSourcePixmap, QRectF(m_navigatorSourcePixmap.rect()));
 
     QPen redPen(QColor(255, 59, 48));
     redPen.setWidthF(2.0);
@@ -5039,12 +4239,8 @@ void MainWindow::updateActionStates()
                             : 100;
         const QSignalBlocker blocker(m_opacitySlider);
         m_opacitySlider->setValue(pct);
-        if (m_opacityPercentLabel) {
-            m_opacityPercentLabel->setText(QStringLiteral("%1%").arg(pct));
-        }
+        if (m_opacityPercentLabel) m_opacityPercentLabel->setText(QStringLiteral("%1%").arg(pct));
     }
-    if (m_cropElementButton) {
-        m_cropElementButton->setEnabled(hasEditableElement);
-    }
+    if (m_cropElementButton) m_cropElementButton->setEnabled(hasEditableElement);
     updateElementInfoPanel();
 }
